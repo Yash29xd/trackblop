@@ -211,6 +211,16 @@
     });
   }
 
+  function formatCompactDate(dateStr) {
+    const d = parseLocalDate(dateStr);
+    if (!d) return dateStr;
+    const nowYear = new Date().getFullYear();
+    if (d.getFullYear() === nowYear) {
+      return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    }
+    return formatFullDate(dateStr);
+  }
+
   function formatMonthLabel(date) {
     return date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
   }
@@ -1443,7 +1453,8 @@
 
       const tdDate = document.createElement("td");
       tdDate.className = "cell-date mono";
-      tdDate.textContent = formatFullDate(exp.date);
+      tdDate.textContent = formatCompactDate(exp.date);
+      tdDate.title = formatFullDate(exp.date);
 
       const tdItem = document.createElement("td");
       tdItem.className = "cell-item";
@@ -1456,12 +1467,13 @@
 
       const badge = document.createElement("span");
       badge.className = `method-badge is-${exp.method}`;
-      const dot = document.createElement("span");
-      dot.className = `dot dot-${exp.method}`;
-      dot.setAttribute("aria-hidden", "true");
+      badge.innerHTML =
+        exp.method === "card"
+          ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>'
+          : '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/></svg>';
       const methodText = document.createElement("span");
       methodText.textContent = exp.method === "card" ? "Card" : "Cash";
-      badge.append(dot, methodText);
+      badge.appendChild(methodText);
       badgesWrap.appendChild(badge);
 
       const kind = getExpenseKind(exp);

@@ -1223,7 +1223,7 @@ select {
 }
 
 .ledger-table td {
-  padding: 12px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--border-hairline);
   vertical-align: middle;
 }
@@ -1267,11 +1267,12 @@ select {
 .method-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
+  gap: 4px;
+  padding: 2px 6px;
   border-radius: var(--radius-sm);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
+  line-height: 1.3;
 }
 
 .method-badge.is-card {
@@ -1294,10 +1295,11 @@ select {
 .status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px;
+  padding: 2px 6px;
   border-radius: var(--radius-sm);
   font-size: 11px;
   font-weight: 500;
+  line-height: 1.3;
 }
 
 .status-badge.is-receive {
@@ -1630,66 +1632,122 @@ select {
 
 @media (max-width: 640px) {
   .app-shell {
-    padding: 14px 12px calc(36px + env(safe-area-inset-bottom));
+    padding: 12px 12px calc(32px + env(safe-area-inset-bottom));
+  }
+
+  .main-content {
+    gap: 12px;
   }
 
   .card {
-    padding: 16px;
+    padding: 14px;
   }
 
   .topbar {
     flex-direction: column;
     align-items: stretch;
-    gap: 12px;
-    margin-bottom: 16px;
+    gap: 10px;
+    margin-bottom: 12px;
   }
 
   .topbar-actions {
-    gap: 8px;
+    gap: 6px;
   }
 
   .fx-pill {
-    height: 36px;
+    height: 34px;
   }
 
   .fx-input {
-    height: 28px;
+    height: 26px;
     width: 78px;
     font-size: 16px;
   }
 
   .fx-refresh-btn {
-    width: 28px;
-    height: 28px;
+    width: 26px;
+    height: 26px;
   }
 
   .btn-sm,
   .btn-icon {
-    height: 36px;
+    height: 34px;
   }
 
   .btn-icon {
-    width: 36px;
+    width: 34px;
   }
 
   .summary-grid,
   .pending-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .summary-grid > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .stat-card {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .stat-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .stat-card:last-child .stat-head {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .stat-value {
+    font-size: 21px;
+  }
+
+  .stat-foot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    font-size: 11px;
+  }
+
+  .pending-card {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .pending-value {
+    font-size: 19px;
+  }
+
+  .pending-count {
+    margin-left: 0;
+    font-size: 11px;
   }
 
   .expense-form {
-    grid-template-columns: 1fr;
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .field {
+    min-width: 0;
   }
 
   .field-item,
-  .field-price,
-  .field-date,
   .field-method,
   .field-kind,
   .field-submit {
     grid-column: 1 / -1;
+  }
+
+  .field-price,
+  .field-date {
+    grid-column: span 1;
   }
 
   .kind-btn {
@@ -1698,30 +1756,31 @@ select {
   }
 
   .input {
-    height: 44px;
+    height: 40px;
     font-size: 16px;
   }
 
   .input-sm {
-    height: 38px;
+    height: 36px;
     font-size: 16px;
   }
 
   .control-select,
   .control-select-sm {
-    height: 38px;
-    font-size: 16px;
+    height: 34px;
+    font-size: 13px;
+    padding: 0 6px;
   }
 
   .segmented {
     width: 100%;
-    height: 44px;
+    height: 40px;
   }
 
   .segmented-btn {
     flex: 1;
     justify-content: center;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .field-submit {
@@ -1730,37 +1789,49 @@ select {
 
   .field-submit .btn {
     flex: 1;
-    height: 44px;
+    height: 40px;
+  }
+
+  .stepper {
+    align-self: flex-start;
   }
 
   .stepper-btn,
   .stepper-today {
-    height: 32px;
+    height: 24px;
   }
 
   .stepper-btn {
-    width: 32px;
+    width: 24px;
   }
 
   .tab-btn {
-    height: 32px;
+    height: 30px;
     padding: 0 12px;
   }
 
   .chart-stage {
-    height: 210px;
+    height: 200px;
   }
 
   .legend-hint {
     display: none;
   }
 
+  .ledger-head {
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
   .ledger-controls {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
     width: 100%;
   }
 
   .search-wrap {
-    flex: 1 1 100%;
+    grid-column: 1 / -1;
   }
 
   .input-search {
@@ -1768,24 +1839,20 @@ select {
   }
 
   .filter-group {
-    flex: 1 1 100%;
+    grid-column: 1 / -1;
   }
 
   .pill-btn {
     flex: 1;
-    height: 34px;
+    height: 30px;
   }
 
   .ledger-controls .control-select-sm {
-    flex: 1 1 calc(50% - 4px);
+    width: 100%;
     min-width: 0;
   }
 
-  .ledger-controls #kindFilterSelect {
-    flex: 1 1 100%;
-  }
-
-  /* Card-style ledger rows on mobile (zero horizontal scroll) */
+  /* Compact card-style ledger rows on mobile */
   .ledger-table-wrap {
     overflow-x: visible;
   }
@@ -1805,10 +1872,10 @@ select {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       "item item price"
-      "date method actions";
-    gap: 8px 10px;
+      "method date actions";
+    gap: 4px 8px;
     align-items: center;
-    padding: 12px 0;
+    padding: 9px 0;
     border-bottom: 1px solid var(--border-hairline);
   }
 
@@ -1817,8 +1884,8 @@ select {
   }
 
   .ledger-table tbody tr.is-editing {
-    padding: 12px 10px;
-    margin: 0 -10px;
+    padding: 9px 8px;
+    margin: 0 -8px;
     border-radius: var(--radius-md);
   }
 
@@ -1831,17 +1898,31 @@ select {
     grid-area: item;
     max-width: none;
     white-space: normal;
-    line-height: 1.35;
+    line-height: 1.3;
+    font-size: 14px;
   }
 
   .ledger-table td.cell-price {
     grid-area: price;
-    align-self: start;
+    align-self: baseline;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+
+  .ledger-table td.cell-price .cell-price-eur {
+    font-size: 14px;
+  }
+
+  .ledger-table td.cell-price .cell-price-inr {
+    font-size: 11px;
+    margin-top: 0;
   }
 
   .ledger-table td.cell-date {
     grid-area: date;
     justify-self: start;
+    font-size: 11px;
   }
 
   .ledger-table td:nth-child(3) {
@@ -1854,15 +1935,19 @@ select {
     width: auto;
   }
 
+  .row-actions {
+    gap: 2px;
+  }
+
   .row-action-btn {
-    width: 36px;
-    height: 36px;
+    width: 30px;
+    height: 30px;
   }
 
   .settle-btn {
-    height: 34px;
-    padding: 0 10px;
-    font-size: 12px;
+    height: 26px;
+    padding: 0 8px;
+    font-size: 11px;
   }
 
   .toast {
