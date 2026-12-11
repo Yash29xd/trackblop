@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>TrackBlop — Expense Tracker</title>
+  <meta name="description" content="TrackBlop is a minimalist personal expense tracker in EUR with live INR equivalents and weekly/monthly spending summaries.">
+  <meta name="theme-color" content="#f7f4ee">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="TrackBlop">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f1b16'/%3E%3Ccircle cx='12' cy='16' r='5' fill='%230f766e'/%3E%3Crect x='19' y='11' width='5' height='10' rx='2.5' fill='%23fdfbf7'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="currentColor" class="mark-bg"/>
+          <circle cx="12" cy="16" r="5" class="mark-accent"/>
+          <rect x="19" y="11" width="5" height="10" rx="2.5" class="mark-ink"/>
+        </svg>
+        <div class="brand-copy">
+          <span class="brand-name">TrackBlop</span>
+          <span class="brand-meta" id="todayLabel"></span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="fx-pill" title="EUR to INR conversion rate (editable)">
+          <span class="fx-prefix mono">1 € = ₹</span>
+          <label class="sr-only" for="fxRateInput">EUR to INR exchange rate</label>
+          <input
+            type="number"
+            id="fxRateInput"
+            class="fx-input mono"
+            step="0.01"
+            min="1"
+            value="100.00"
+            inputmode="decimal"
+          >
+          <button type="button" id="refreshFxBtn" class="fx-refresh-btn" title="Fetch latest ECB EUR to INR rate" aria-label="Refresh EUR to INR rate">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+              <path d="M16 16h5v5"/>
+            </svg>
+          </button>
+        </div>
+
+        <button type="button" id="storageModalBtn" class="btn btn-secondary btn-sm storage-btn" title="View where your logs are saved and configure file or GitHub sync">
+          <span class="status-dot" id="storageDot" aria-hidden="true"></span>
+          <span id="storageBadgeText">Saved locally</span>
+        </button>
+
+        <div class="data-menu">
+          <button type="button" id="exportCsvBtn" class="btn btn-secondary btn-sm" title="Export expenses to CSV">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span>Export CSV</span>
+          </button>
+          <button type="button" id="backupBtn" class="btn btn-secondary btn-sm" title="Backup, restore, or manage sample data" aria-haspopup="true" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12"/>
+              <path d="m8 11 4 4 4-4"/>
+              <path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/>
+            </svg>
+            <span>Backup</span>
+          </button>
+          <div id="backupDropdown" class="dropdown-panel" hidden>
+            <button type="button" id="exportJsonBtn" class="dropdown-item">Download JSON backup</button>
+            <label for="importJsonInput" class="dropdown-item dropdown-file">Restore JSON backup</label>
+            <input type="file" id="importJsonInput" accept="application/json,.json" hidden>
+            <div class="dropdown-divider"></div>
+            <button type="button" id="loadSampleBtn" class="dropdown-item">Load sample expenses</button>
+            <button type="button" id="clearAllBtn" class="dropdown-item dropdown-danger">Clear all expenses</button>
+          </div>
+        </div>
+
+        <button type="button" id="themeToggleBtn" class="btn btn-icon" aria-label="Toggle color theme" title="Toggle theme">
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2"/>
+            <path d="M12 20v2"/>
+            <path d="m4.93 4.93 1.41 1.41"/>
+            <path d="m17.66 17.66 1.41 1.41"/>
+            <path d="M2 12h2"/>
+            <path d="M20 12h2"/>
+            <path d="m6.34 17.66-1.41 1.41"/>
+            <path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Quick Expense Entry -->
+      <section class="card entry-card" aria-labelledby="entryHeading">
+        <div class="entry-header">
+          <h1 id="entryHeading" class="section-title">Log expense</h1>
+          <span id="formModeHint" class="form-hint" aria-live="polite"></span>
+        </div>
+
+        <form id="expenseForm" class="expense-form" novalidate>
+          <input type="hidden" id="editingId" value="">
+
+          <div class="field field-item">
+            <label for="itemInput" class="field-label">Item name</label>
+            <input
+              type="text"
+              id="itemInput"
+              name="item"
+              class="input"
+              placeholder="Pour-over coffee, groceries, transit"
+              maxlength="80"
+              autocomplete="off"
+              required
+            >
+          </div>
+
+          <div class="field field-price">
+            <div class="field-label-row">
+              <label for="priceInput" class="field-label">Price (EUR)</label>
+              <span id="priceInrPreview" class="field-inr mono">≈ ₹0</span>
+            </div>
+            <div class="price-input-wrap">
+              <span class="price-symbol" aria-hidden="true">€</span>
+              <input
+                type="number"
+                id="priceInput"
+                name="price"
+                class="input input-mono input-price"
+                placeholder="0.00"
+                step="0.01"
+                min="0.01"
+                inputmode="decimal"
+                required
+              >
+            </div>
+          </div>
+
+          <div class="field field-date">
+            <label for="dateInput" class="field-label">Date</label>
+            <input
+              type="date"
+              id="dateInput"
+              name="date"
+              class="input input-mono"
+              required
+            >
+          </div>
+
+          <div class="field field-method">
+            <span class="field-label" id="paymentMethodLabel">Payment method</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="paymentMethodLabel">
+              <button type="button" class="segmented-btn is-active" data-method="card" aria-checked="true" role="radio">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="20" height="14" x="2" y="5" rx="2"/>
+                  <line x1="2" x2="22" y1="10" y2="10"/>
+                </svg>
+                <span>Card</span>
+              </button>
+              <button type="button" class="segmented-btn" data-method="cash" aria-checked="false" role="radio">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="20" height="12" x="2" y="6" rx="2"/>
+                  <circle cx="12" cy="12" r="2"/>
+                  <path d="M6 12h.01M18 12h.01"/>
+                </svg>
+                <span>Cash</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="field field-submit">
+            <button type="submit" id="submitExpenseBtn" class="btn btn-primary">Log expense</button>
+            <button type="button" id="cancelEditBtn" class="btn btn-secondary" hidden>Cancel</button>
+          </div>
+        </form>
+        <p id="formError" class="form-error" role="alert" hidden></p>
+      </section>
+
+      <!-- Weekly & Monthly Summary Cards -->
+      <section class="summary-grid" aria-label="Spending summaries">
+        <article class="card stat-card" id="weeklySummaryCard">
+          <div class="stat-head">
+            <div>
+              <span class="stat-label">Weekly spending</span>
+              <span class="stat-period mono" id="weeklyRangeLabel">—</span>
+            </div>
+            <div class="stepper" role="group" aria-label="Navigate weeks">
+              <button type="button" id="prevWeekBtn" class="stepper-btn" title="Previous week" aria-label="Previous week">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <button type="button" id="resetWeekBtn" class="stepper-today" title="Jump to current week">Now</button>
+              <button type="button" id="nextWeekBtn" class="stepper-btn" title="Next week" aria-label="Next week">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="stat-figure">
+            <div class="stat-value mono" id="weeklyTotalValue">€0.00</div>
+            <div class="stat-inr mono" id="weeklyInrValue">≈ ₹0</div>
+          </div>
+          <div class="stat-foot">
+            <span class="stat-delta" id="weeklyDeltaLabel">No prior week data</span>
+            <span class="stat-count mono" id="weeklyCountLabel">0 items</span>
+          </div>
+        </article>
+
+        <article class="card stat-card" id="monthlySummaryCard">
+          <div class="stat-head">
+            <div>
+              <span class="stat-label">Monthly spending</span>
+              <span class="stat-period mono" id="monthlyRangeLabel">—</span>
+            </div>
+            <div class="stepper" role="group" aria-label="Navigate months">
+              <button type="button" id="prevMonthBtn" class="stepper-btn" title="Previous month" aria-label="Previous month">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <button type="button" id="resetMonthBtn" class="stepper-today" title="Jump to current month">Now</button>
+              <button type="button" id="nextMonthBtn" class="stepper-btn" title="Next month" aria-label="Next month">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="stat-figure">
+            <div class="stat-value mono" id="monthlyTotalValue">€0.00</div>
+            <div class="stat-inr mono" id="monthlyInrValue">≈ ₹0</div>
+          </div>
+          <div class="stat-foot">
+            <span class="stat-delta" id="monthlyDeltaLabel">No prior month data</span>
+            <span class="stat-count mono" id="monthlyCountLabel">0 items</span>
+          </div>
+        </article>
+
+        <article class="card stat-card">
+          <div class="stat-head">
+            <div>
+              <span class="stat-label">Payment split</span>
+              <span class="stat-period mono" id="splitScopeLabel">Weekly view</span>
+            </div>
+            <span class="split-ratio mono" id="splitPercentLabel">0% card</span>
+          </div>
+          <div class="split-values">
+            <div class="split-metric-col">
+              <div class="split-metric">
+                <span class="dot dot-card" aria-hidden="true"></span>
+                <span class="split-name">Card</span>
+                <span class="split-amount mono" id="splitCardValue">€0.00</span>
+              </div>
+              <span class="split-inr mono" id="splitCardInr">≈ ₹0</span>
+            </div>
+            <div class="split-metric-col split-metric-right">
+              <div class="split-metric">
+                <span class="dot dot-cash" aria-hidden="true"></span>
+                <span class="split-name">Cash</span>
+                <span class="split-amount mono" id="splitCashValue">€0.00</span>
+              </div>
+              <span class="split-inr mono" id="splitCashInr">≈ ₹0</span>
+            </div>
+          </div>
+          <div class="split-bar" role="img" aria-label="Card versus cash spending ratio">
+            <div class="split-bar-card" id="splitBarCard" style="width: 50%"></div>
+            <div class="split-bar-cash" id="splitBarCash" style="width: 50%"></div>
+          </div>
+        </article>
+      </section>
+
+      <!-- Analytics: 8-col Primary Chart + 4-col Period Breakdown -->
+      <section class="analytics-grid" aria-label="Spending breakdown">
+        <article class="card chart-card">
+          <div class="panel-head">
+            <div>
+              <h2 class="section-title" id="chartHeading">Weekly breakdown</h2>
+              <p class="panel-sub" id="chartSubheading">Daily spending across Monday to Sunday</p>
+            </div>
+            <div class="view-tabs" role="tablist" aria-label="Summary timeframe">
+              <button type="button" class="tab-btn is-active" data-view="weekly" role="tab" aria-selected="true">Weekly</button>
+              <button type="button" class="tab-btn" data-view="monthly" role="tab" aria-selected="false">Monthly</button>
+            </div>
+          </div>
+
+          <div class="chart-stage" id="chartStage">
+            <svg id="spendingChart" class="spending-chart" role="img" aria-labelledby="chartHeading"></svg>
+            <div id="chartTooltip" class="chart-tooltip" hidden></div>
+          </div>
+
+          <div class="chart-legend">
+            <span class="legend-item"><span class="dot dot-card" aria-hidden="true"></span>Card</span>
+            <span class="legend-item"><span class="dot dot-cash" aria-hidden="true"></span>Cash</span>
+            <span class="legend-hint">Hover or focus any bar for EUR &amp; INR totals</span>
+          </div>
+        </article>
+
+        <aside class="card breakdown-card" aria-labelledby="breakdownHeading">
+          <div class="panel-head">
+            <div>
+              <h2 class="section-title" id="breakdownHeading">Period summary</h2>
+              <p class="panel-sub" id="breakdownSubheading">Daily average and bucket totals</p>
+            </div>
+          </div>
+
+          <div class="metrics-strip">
+            <div class="mini-metric">
+              <span class="mini-label">Daily average</span>
+              <span class="mini-value mono" id="dailyAvgValue">€0.00</span>
+              <span class="mini-sub mono" id="dailyAvgInr">≈ ₹0</span>
+            </div>
+            <div class="mini-metric">
+              <span class="mini-label">Largest entry</span>
+              <span class="mini-value mono" id="largestEntryValue">—</span>
+              <span class="mini-sub mono" id="largestEntryInr"></span>
+            </div>
+          </div>
+
+          <ul class="breakdown-list" id="breakdownList"></ul>
+        </aside>
+      </section>
+
+      <!-- Expense Ledger -->
+      <section class="card ledger-card" aria-labelledby="ledgerHeading">
+        <div class="ledger-head">
+          <div class="ledger-title-group">
+            <h2 class="section-title" id="ledgerHeading">Expenses</h2>
+            <span class="ledger-count mono" id="ledgerCountBadge">0 entries</span>
+          </div>
+
+          <div class="ledger-controls">
+            <div class="search-wrap">
+              <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/>
+                <path d="m21 21-4.3-4.3"/>
+              </svg>
+              <input type="search" id="searchInput" class="input input-sm input-search" placeholder="Search items" aria-label="Search expenses by item name">
+            </div>
+
+            <div class="filter-group" role="group" aria-label="Filter by payment method">
+              <button type="button" class="pill-btn is-active" data-method-filter="all">All</button>
+              <button type="button" class="pill-btn" data-method-filter="card">Card</button>
+              <button type="button" class="pill-btn" data-method-filter="cash">Cash</button>
+            </div>
+
+            <label class="sr-only" for="scopeSelect">Period filter</label>
+            <select id="scopeSelect" class="control-select control-select-sm" title="Period filter">
+              <option value="all">All dates</option>
+              <option value="week">Selected week</option>
+              <option value="month">Selected month</option>
+            </select>
+
+            <label class="sr-only" for="sortSelect">Sort expenses</label>
+            <select id="sortSelect" class="control-select control-select-sm" title="Sort order">
+              <option value="date-desc">Newest first</option>
+              <option value="date-asc">Oldest first</option>
+              <option value="price-desc">Highest price</option>
+              <option value="price-asc">Lowest price</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="ledger-table-wrap">
+          <table class="ledger-table" id="ledgerTable">
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Item</th>
+                <th scope="col">Method</th>
+                <th scope="col" class="col-right">Amount (EUR / INR)</th>
+                <th scope="col" class="col-actions"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody"></tbody>
+          </table>
+
+          <div id="emptyState" class="empty-state" hidden>
+            <p class="empty-title" id="emptyTitle">No expenses logged yet</p>
+            <p class="empty-copy" id="emptyCopy">Add your first item above in EUR with its date and payment method.</p>
+            <button type="button" id="emptySampleBtn" class="btn btn-secondary btn-sm">Load sample week</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span id="footerStorageInfo">Saved in browser storage (localStorage + IndexedDB).</span>
+      <div class="footer-right">
+        <button type="button" id="footerStorageLink" class="link-btn">Configure file / GitHub sync</button>
+        <span class="mono" id="storageStatus">0 saved</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Storage & Sync Modal -->
+  <div id="storageModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="storageModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="storageModalTitle" class="section-title">Where your logs are saved</h2>
+          <p class="panel-sub">GitHub Pages hosts static files only, so TrackBlop saves locally by default and supports optional file or private Gist sync.</p>
+        </div>
+        <button type="button" id="closeStorageModalBtn" class="btn btn-icon" aria-label="Close storage settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="storage-sections">
+        <div class="storage-box">
+          <div class="storage-box-head">
+            <span class="storage-box-title">1. Browser storage (always active)</span>
+            <span class="storage-tag is-active">Active</span>
+          </div>
+          <p class="storage-box-copy">Every entry is automatically written to both <code>localStorage</code> and <code>IndexedDB</code> for this browser &amp; origin. It persists across reloads and restarts, though clearing site data removes it.</p>
+          <p class="storage-meta mono" id="browserStorageSummary">0 entries stored</p>
+        </div>
+
+        <div class="storage-box">
+          <div class="storage-box-head">
+            <span class="storage-box-title">2. Auto-save to a local JSON file (Desktop Chrome/Edge)</span>
+            <span class="storage-tag" id="fileSyncTag">Not linked</span>
+          </div>
+          <p class="storage-box-copy">Pick a <code>.json</code> file on your computer once. Every expense change will write directly to that file so your log is saved safely on disk.</p>
+          <div class="storage-actions">
+            <button type="button" id="linkFileBtn" class="btn btn-secondary btn-sm">Choose save file</button>
+            <button type="button" id="openFileBtn" class="btn btn-secondary btn-sm">Load from file</button>
+            <button type="button" id="unlinkFileBtn" class="btn btn-secondary btn-sm" hidden>Disconnect</button>
+          </div>
+          <p class="storage-meta mono" id="fileSyncNote"></p>
+        </div>
+
+        <div class="storage-box">
+          <div class="storage-box-head">
+            <span class="storage-box-title">3. Private GitHub Gist sync (across devices)</span>
+            <span class="storage-tag" id="gistSyncTag">Off</span>
+          </div>
+          <p class="storage-box-copy">Save your log into a private Gist in your own GitHub account so your laptop and phone stay in sync. Create a GitHub token with only the <code>gist</code> permission; it stays strictly in your browser.</p>
+
+          <form id="gistConfigForm" class="gist-form">
+            <div class="field">
+              <label for="gistTokenInput" class="field-label">GitHub token (gist scope)</label>
+              <input type="password" id="gistTokenInput" class="input input-sm input-mono" placeholder="ghp_... or github_pat_..." autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="gistIdInput" class="field-label">Existing Gist ID (optional — leave blank to create a new private Gist)</label>
+              <input type="text" id="gistIdInput" class="input input-sm input-mono" placeholder="Auto-created on first sync" autocomplete="off">
+            </div>
+            <div class="storage-actions">
+              <button type="submit" id="connectGistBtn" class="btn btn-primary btn-sm">Connect &amp; sync</button>
+              <button type="button" id="pullGistBtn" class="btn btn-secondary btn-sm" hidden>Pull from Gist</button>
+              <button type="button" id="pushGistBtn" class="btn btn-secondary btn-sm" hidden>Push to Gist</button>
+              <button type="button" id="disconnectGistBtn" class="btn btn-secondary btn-sm" hidden>Disconnect</button>
+            </div>
+          </form>
+          <p class="storage-meta mono" id="gistSyncNote"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Undo / feedback toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toastMessage"></span>
+    <button type="button" id="toastUndoBtn" class="toast-undo" hidden>Undo</button>
+  </div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
