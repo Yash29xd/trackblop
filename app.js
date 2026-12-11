@@ -22,12 +22,14 @@
       gistLastSync: null,
     },
     selectedMethod: "card",
+    selectedKind: "own", // "own" | "receive" | "give"
     activeView: "weekly", // "weekly" | "monthly"
     weekStart: getWeekStart(new Date()),
     monthDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     filters: {
       search: "",
       method: "all", // "all" | "card" | "cash"
+      kind: "all", // "all" | "pending" | "receive" | "give" | "own"
       scope: "all", // "all" | "week" | "month"
       sort: "date-desc",
     },
@@ -62,10 +64,21 @@
     priceInput: document.getElementById("priceInput"),
     priceInrPreview: document.getElementById("priceInrPreview"),
     dateInput: document.getElementById("dateInput"),
-    methodButtons: Array.from(document.querySelectorAll(".segmented-btn")),
+    methodButtons: Array.from(document.querySelectorAll("[data-method]")),
+    kindButtons: Array.from(document.querySelectorAll("[data-kind]")),
+    kindHint: document.getElementById("kindHint"),
     submitExpenseBtn: document.getElementById("submitExpenseBtn"),
     cancelEditBtn: document.getElementById("cancelEditBtn"),
     formError: document.getElementById("formError"),
+
+    pendingReceiveValue: document.getElementById("pendingReceiveValue"),
+    pendingReceiveInr: document.getElementById("pendingReceiveInr"),
+    pendingReceiveCount: document.getElementById("pendingReceiveCount"),
+    filterReceiveBtn: document.getElementById("filterReceiveBtn"),
+    pendingGiveValue: document.getElementById("pendingGiveValue"),
+    pendingGiveInr: document.getElementById("pendingGiveInr"),
+    pendingGiveCount: document.getElementById("pendingGiveCount"),
+    filterGiveBtn: document.getElementById("filterGiveBtn"),
 
     weeklyRangeLabel: document.getElementById("weeklyRangeLabel"),
     weeklyTotalValue: document.getElementById("weeklyTotalValue"),
@@ -111,6 +124,7 @@
     ledgerCountBadge: document.getElementById("ledgerCountBadge"),
     searchInput: document.getElementById("searchInput"),
     methodFilterButtons: Array.from(document.querySelectorAll("[data-method-filter]")),
+    kindFilterSelect: document.getElementById("kindFilterSelect"),
     scopeSelect: document.getElementById("scopeSelect"),
     sortSelect: document.getElementById("sortSelect"),
     ledgerTable: document.getElementById("ledgerTable"),
@@ -813,8 +827,20 @@
 
   /* -------------------- Period Queries -------------------- */
 
-  function getExpensesInRange(startStr, endStr) {
-    return state.expenses.filter((exp) => exp.date >= startStr && exp.date <= endStr);
+  function getExpenseKind(exp) {
+    return exp && (exp.kind === "receive" || exp.kind === "give") ? exp.kind : "own";
+  }
+
+  function isExpenseSettled(exp) {
+    return Boolean(exp && exp.settled);
+  }
+
+  function getExpensesInRange(startStr, endStr, personalOnly = true) {
+    return state.expenses.filter((exp) => {
+      if (exp.date < startStr || exp.date > endStr) return false;
+      if (personalOnly && getExpenseKind(exp) === "receive") return false;
+      return true;
+    });
   }
 
   function sumExpenses(list) {
@@ -943,6 +969,30 @@
       els.splitBarCard.style.width = `${cardPct}%`;
       els.splitBarCash.style.width = `${100 - cardPct}%`;
     }
+
+    renderPendingSummaries();
+  }
+
+  function renderPendingSummaries() {
+    const receivePending = state.expenses.filter(
+      (e) => getExpenseKind(e) === "receive" && !isExpenseSettled(e)
+    );
+    const givePending = state.expenses.filter(
+      (e) => getExpenseKind(e) === "give" && !isExpenseSettled(e)
+    );
+
+    const receiveStats = sumExpenses(receivePending);
+    const giveStats = sumExpenses(givePending);
+
+    els.pendingReceiveValue.textContent = formatEur(receiveStats.total);
+    els.pendingReceiveInr.textContent = formatInr(receiveStats.total, true);
+    els.pendingReceiveCount.textContent = `${receiveStats.count} pending`;
+    els.filterReceiveBtn.textContent = state.filters.kind === "receive" ? "Show all" : "View";
+
+    els.pendingGiveValue.textContent = formatEur(giveStats.total);
+    els.pendingGiveInr.textContent = formatInr(giveStats.total, true);
+    els.pendingGiveCount.textContent = `${giveStats.count} pending`;
+    els.filterGiveBtn.textContent = state.filters.kind === "give" ? "Show all" : "View";
   }
 
   /* -------------------- Render Chart & Breakdown -------------------- */
@@ -1320,7 +1370,13 @@
     }
 
     const filtered = state.expenses.filter((exp) => {
+      const kind = getExpenseKind(exp);
+      const settled = isExpenseSettled(exp);
       if (methodFilter !== "all" && exp.method !== methodFilter) return false;
+      if (state.filters.kind === "pending" && (kind === "own" || settled)) return false;
+      if (state.filters.kind === "receive" && kind !== "receive") return false;
+      if (state.filters.kind === "give" && kind !== "give") return false;
+      if (state.filters.kind === "own" && kind !== "own") return false;
       if (rangeStart && (exp.date < rangeStart || exp.date > rangeEnd)) return false;
       if (query && !exp.item.toLowerCase().includes(query)) return false;
       return true;
@@ -1395,6 +1451,9 @@
       tdItem.title = exp.item;
 
       const tdMethod = document.createElement("td");
+      const badgesWrap = document.createElement("div");
+      badgesWrap.className = "cell-badges";
+
       const badge = document.createElement("span");
       badge.className = `method-badge is-${exp.method}`;
       const dot = document.createElement("span");
@@ -1403,7 +1462,23 @@
       const methodText = document.createElement("span");
       methodText.textContent = exp.method === "card" ? "Card" : "Cash";
       badge.append(dot, methodText);
-      tdMethod.appendChild(badge);
+      badgesWrap.appendChild(badge);
+
+      const kind = getExpenseKind(exp);
+      const settled = isExpenseSettled(exp);
+      if (kind !== "own") {
+        const statusBadge = document.createElement("span");
+        if (settled) {
+          statusBadge.className = "status-badge is-settled";
+          statusBadge.textContent = kind === "receive" ? "Received" : "Paid";
+        } else {
+          statusBadge.className = `status-badge is-${kind}`;
+          statusBadge.textContent = kind === "receive" ? "To receive" : "To give";
+        }
+        badgesWrap.appendChild(statusBadge);
+      }
+
+      tdMethod.appendChild(badgesWrap);
 
       const tdPrice = document.createElement("td");
       tdPrice.className = "cell-price mono";
@@ -1419,6 +1494,22 @@
       tdActions.className = "col-actions";
       const actionsWrap = document.createElement("div");
       actionsWrap.className = "row-actions";
+
+      if (kind !== "own") {
+        const settleBtn = document.createElement("button");
+        settleBtn.type = "button";
+        settleBtn.className = "settle-btn";
+        if (settled) {
+          settleBtn.textContent = "Reopen";
+          settleBtn.title = "Mark as pending again";
+        } else {
+          settleBtn.textContent = kind === "receive" ? "Received" : "Paid";
+          settleBtn.title =
+            kind === "receive" ? "Mark money received" : "Mark money paid back";
+        }
+        settleBtn.addEventListener("click", () => toggleSettleExpense(exp.id));
+        actionsWrap.appendChild(settleBtn);
+      }
 
       const editBtn = document.createElement("button");
       editBtn.type = "button";
@@ -1465,6 +1556,27 @@
     }
   }
 
+  function setExpenseKind(kind) {
+    state.selectedKind = kind === "receive" || kind === "give" ? kind : "own";
+    for (const btn of els.kindButtons) {
+      const active = btn.dataset.kind === state.selectedKind;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-checked", active ? "true" : "false");
+    }
+    if (state.selectedKind === "receive") {
+      els.kindHint.textContent =
+        "You paid for someone else — tracked in Pending to receive (excluded from personal spending).";
+      els.kindHint.hidden = false;
+    } else if (state.selectedKind === "give") {
+      els.kindHint.textContent =
+        "Someone else paid for your item — tracked in Pending to give and included in your spending.";
+      els.kindHint.hidden = false;
+    } else {
+      els.kindHint.textContent = "";
+      els.kindHint.hidden = true;
+    }
+  }
+
   function showFormError(msg) {
     if (!msg) {
       els.formError.hidden = true;
@@ -1483,6 +1595,7 @@
     updatePriceInrPreview();
     els.dateInput.value = toLocalDateStr(new Date());
     setPaymentMethod("card");
+    setExpenseKind("own");
     els.submitExpenseBtn.textContent = "Log expense";
     els.cancelEditBtn.hidden = true;
     els.formModeHint.textContent = "";
@@ -1501,6 +1614,7 @@
     updatePriceInrPreview();
     els.dateInput.value = exp.date;
     setPaymentMethod(exp.method);
+    setExpenseKind(getExpenseKind(exp));
     els.submitExpenseBtn.textContent = "Save changes";
     els.cancelEditBtn.hidden = false;
     els.formModeHint.textContent = `Editing "${exp.item}"`;
@@ -1540,12 +1654,16 @@
     if (state.editingId) {
       const idx = state.expenses.findIndex((x) => x.id === state.editingId);
       if (idx !== -1) {
+        const prev = state.expenses[idx];
+        const nextKind = state.selectedKind;
         state.expenses[idx] = {
-          ...state.expenses[idx],
+          ...prev,
           item,
           priceCents,
           date: dateStr,
           method: state.selectedMethod,
+          kind: nextKind,
+          settled: nextKind === "own" ? false : prev.kind === nextKind ? Boolean(prev.settled) : false,
         };
         saveExpenses();
         showToast("Expense updated.", false);
@@ -1558,6 +1676,8 @@
         priceCents,
         date: dateStr,
         method: state.selectedMethod,
+        kind: state.selectedKind,
+        settled: false,
         createdAt: Date.now(),
       };
       state.expenses.push(record);
@@ -1575,6 +1695,27 @@
     }
 
     renderAll();
+  }
+
+  function toggleSettleExpense(id) {
+    const idx = state.expenses.findIndex((e) => e.id === id);
+    if (idx === -1) return;
+    const exp = state.expenses[idx];
+    const kind = getExpenseKind(exp);
+    if (kind === "own") return;
+
+    state.undoSnapshot = state.expenses.map((x) => ({ ...x }));
+    const nextSettled = !isExpenseSettled(exp);
+    state.expenses[idx] = { ...exp, settled: nextSettled };
+    saveExpenses();
+    renderAll();
+
+    const msg = nextSettled
+      ? kind === "receive"
+        ? `Marked "${exp.item}" as received.`
+        : `Marked "${exp.item}" as paid back.`
+      : `Reopened "${exp.item}" as pending.`;
+    showToast(msg, true);
   }
 
   function deleteExpense(id) {
@@ -1635,15 +1776,28 @@
     }
 
     const sorted = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date));
-    const lines = ["Date,Item,Payment Method,Price (EUR),Approx (INR)"];
+    const lines = ["Date,Item,Payment Method,Settlement,Price (EUR),Approx (INR)"];
     for (const exp of sorted) {
       const eur = (exp.priceCents / 100).toFixed(2);
       const inr = eurCentsToInr(exp.priceCents).toFixed(2);
+      const kind = getExpenseKind(exp);
+      const settled = isExpenseSettled(exp);
+      const settlementLabel =
+        kind === "own"
+          ? "Mine"
+          : kind === "receive"
+            ? settled
+              ? "Settled (received)"
+              : "Pending to receive"
+            : settled
+              ? "Settled (paid)"
+              : "Pending to give";
       lines.push(
         [
           escapeCsvCell(exp.date),
           escapeCsvCell(exp.item),
           escapeCsvCell(exp.method === "card" ? "Card" : "Cash"),
+          escapeCsvCell(settlementLabel),
           escapeCsvCell(eur),
           escapeCsvCell(inr),
         ].join(",")
@@ -1713,18 +1867,20 @@
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const samples = [
-      { offset: 0, item: "Pour-over coffee", cents: 420, method: "card" },
-      { offset: 0, item: "Bakery sourdough loaf", cents: 580, method: "cash" },
-      { offset: -1, item: "Rewe weekly groceries", cents: 3840, method: "card" },
-      { offset: -2, item: "Metro transit pass", cents: 1850, method: "card" },
-      { offset: -3, item: "Lunch falafel bowl", cents: 1150, method: "cash" },
-      { offset: -4, item: "Apotheke essentials", cents: 1490, method: "card" },
-      { offset: -5, item: "Farmers market produce", cents: 1900, method: "cash" },
-      { offset: -7, item: "Cloud storage renewal", cents: 999, method: "card" },
-      { offset: -9, item: "Dinner with friends", cents: 3240, method: "card" },
-      { offset: -11, item: "Hardware store hooks", cents: 875, method: "cash" },
-      { offset: -14, item: "Coffee beans (250g)", cents: 1450, method: "card" },
-      { offset: -18, item: "Bookshop paperback", cents: 1695, method: "card" },
+      { offset: 0, item: "Pour-over coffee", cents: 420, method: "card", kind: "own" },
+      { offset: 0, item: "Bakery sourdough loaf", cents: 580, method: "cash", kind: "own" },
+      { offset: 0, item: "Friend's train ticket (split)", cents: 2400, method: "card", kind: "receive" },
+      { offset: -1, item: "Shared pizza (Alex paid)", cents: 1350, method: "cash", kind: "give" },
+      { offset: -1, item: "Rewe weekly groceries", cents: 3840, method: "card", kind: "own" },
+      { offset: -2, item: "Metro transit pass", cents: 1850, method: "card", kind: "own" },
+      { offset: -3, item: "Lunch falafel bowl", cents: 1150, method: "cash", kind: "own" },
+      { offset: -4, item: "Apotheke essentials", cents: 1490, method: "card", kind: "own" },
+      { offset: -5, item: "Farmers market produce", cents: 1900, method: "cash", kind: "own" },
+      { offset: -7, item: "Cloud storage renewal", cents: 999, method: "card", kind: "own" },
+      { offset: -9, item: "Dinner with friends", cents: 3240, method: "card", kind: "own" },
+      { offset: -11, item: "Hardware store hooks", cents: 875, method: "cash", kind: "own" },
+      { offset: -14, item: "Coffee beans (250g)", cents: 1450, method: "card", kind: "own" },
+      { offset: -18, item: "Bookshop paperback", cents: 1695, method: "card", kind: "own" },
     ];
 
     state.undoSnapshot = [...state.expenses];
@@ -1734,6 +1890,8 @@
       priceCents: s.cents,
       date: toLocalDateStr(addDays(today, s.offset)),
       method: s.method,
+      kind: s.kind,
+      settled: false,
       createdAt: Date.now() - idx * 1000,
     }));
 
@@ -1807,6 +1965,25 @@
       btn.addEventListener("click", () => setPaymentMethod(btn.dataset.method));
     }
 
+    for (const btn of els.kindButtons) {
+      btn.addEventListener("click", () => setExpenseKind(btn.dataset.kind));
+    }
+
+    function toggleKindQuickFilter(kind) {
+      state.filters.kind = state.filters.kind === kind ? "all" : kind;
+      els.kindFilterSelect.value = state.filters.kind;
+      if (state.filters.kind !== "all") {
+        state.filters.scope = "all";
+        els.scopeSelect.value = "all";
+        document.getElementById("ledgerHeading").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      renderPendingSummaries();
+      renderLedger();
+    }
+
+    els.filterReceiveBtn.addEventListener("click", () => toggleKindQuickFilter("receive"));
+    els.filterGiveBtn.addEventListener("click", () => toggleKindQuickFilter("give"));
+
     els.expenseForm.addEventListener("submit", handleFormSubmit);
     els.cancelEditBtn.addEventListener("click", resetForm);
 
@@ -1866,6 +2043,12 @@
         renderLedger();
       });
     }
+
+    els.kindFilterSelect.addEventListener("change", (e) => {
+      state.filters.kind = e.target.value;
+      renderPendingSummaries();
+      renderLedger();
+    });
 
     els.scopeSelect.addEventListener("change", (e) => {
       state.filters.scope = e.target.value;

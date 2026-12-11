@@ -182,11 +182,27 @@
             </div>
           </div>
 
+          <div class="field field-kind">
+            <span class="field-label" id="expenseKindLabel">Settlement</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="expenseKindLabel">
+              <button type="button" class="segmented-btn kind-btn is-active" data-kind="own" aria-checked="true" role="radio" title="Your own expense">
+                <span>Mine</span>
+              </button>
+              <button type="button" class="segmented-btn kind-btn" data-kind="receive" aria-checked="false" role="radio" title="You paid for someone else; waiting to get money back">
+                <span>To receive</span>
+              </button>
+              <button type="button" class="segmented-btn kind-btn" data-kind="give" aria-checked="false" role="radio" title="Someone else paid for you; you need to pay them back">
+                <span>To give</span>
+              </button>
+            </div>
+          </div>
+
           <div class="field field-submit">
             <button type="submit" id="submitExpenseBtn" class="btn btn-primary">Log expense</button>
             <button type="button" id="cancelEditBtn" class="btn btn-secondary" hidden>Cancel</button>
           </div>
         </form>
+        <p id="kindHint" class="kind-hint" hidden></p>
         <p id="formError" class="form-error" role="alert" hidden></p>
       </section>
 
@@ -277,6 +293,39 @@
         </article>
       </section>
 
+      <!-- Pending Balances (To Receive / To Give) -->
+      <section class="pending-grid" aria-label="Pending settlements">
+        <article class="card pending-card pending-receive">
+          <div class="pending-top">
+            <div>
+              <span class="stat-label">Pending to receive</span>
+              <span class="stat-period">Paid by you, owed back</span>
+            </div>
+            <button type="button" id="filterReceiveBtn" class="btn btn-secondary btn-xs">View</button>
+          </div>
+          <div class="pending-figures">
+            <span class="pending-value mono" id="pendingReceiveValue">€0.00</span>
+            <span class="pending-inr mono" id="pendingReceiveInr">≈ ₹0</span>
+            <span class="pending-count mono" id="pendingReceiveCount">0 pending</span>
+          </div>
+        </article>
+
+        <article class="card pending-card pending-give">
+          <div class="pending-top">
+            <div>
+              <span class="stat-label">Pending to give</span>
+              <span class="stat-period">Paid by others, you owe</span>
+            </div>
+            <button type="button" id="filterGiveBtn" class="btn btn-secondary btn-xs">View</button>
+          </div>
+          <div class="pending-figures">
+            <span class="pending-value mono" id="pendingGiveValue">€0.00</span>
+            <span class="pending-inr mono" id="pendingGiveInr">≈ ₹0</span>
+            <span class="pending-count mono" id="pendingGiveCount">0 pending</span>
+          </div>
+        </article>
+      </section>
+
       <!-- Analytics: 8-col Primary Chart + 4-col Period Breakdown -->
       <section class="analytics-grid" aria-label="Spending breakdown">
         <article class="card chart-card">
@@ -351,6 +400,15 @@
               <button type="button" class="pill-btn" data-method-filter="cash">Cash</button>
             </div>
 
+            <label class="sr-only" for="kindFilterSelect">Filter by status</label>
+            <select id="kindFilterSelect" class="control-select control-select-sm" title="Filter by settlement status">
+              <option value="all">All types</option>
+              <option value="pending">Pending only</option>
+              <option value="receive">To receive</option>
+              <option value="give">To give</option>
+              <option value="own">Mine only</option>
+            </select>
+
             <label class="sr-only" for="scopeSelect">Period filter</label>
             <select id="scopeSelect" class="control-select control-select-sm" title="Period filter">
               <option value="all">All dates</option>
@@ -374,7 +432,7 @@
               <tr>
                 <th scope="col">Date</th>
                 <th scope="col">Item</th>
-                <th scope="col">Method</th>
+                <th scope="col">Method &amp; Status</th>
                 <th scope="col" class="col-right">Amount (EUR / INR)</th>
                 <th scope="col" class="col-actions"><span class="sr-only">Actions</span></th>
               </tr>

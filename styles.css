@@ -252,6 +252,12 @@ select {
   font-size: 13px;
 }
 
+.btn-xs {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
 .btn-icon {
   width: 32px;
   height: 32px;
@@ -453,9 +459,43 @@ select {
 
 .expense-form {
   display: grid;
-  grid-template-columns: minmax(200px, 2.2fr) minmax(120px, 1fr) minmax(140px, 1fr) auto auto;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 12px;
   align-items: end;
+}
+
+.field-item {
+  grid-column: span 6;
+}
+
+.field-price {
+  grid-column: span 3;
+}
+
+.field-date {
+  grid-column: span 3;
+}
+
+.field-method {
+  grid-column: span 4;
+}
+
+.field-kind {
+  grid-column: span 5;
+}
+
+.field-submit {
+  grid-column: span 3;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.kind-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .field {
@@ -571,16 +611,71 @@ select {
   color: var(--accent-cash);
 }
 
-.field-submit {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
+.segmented-btn[data-kind="receive"].is-active {
+  color: var(--positive);
+}
+
+.segmented-btn[data-kind="give"].is-active {
+  color: var(--negative);
 }
 
 .form-error {
   margin: 12px 0 0;
   font-size: 13px;
   color: var(--negative);
+}
+
+/* Pending Settlements Strip */
+.pending-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pending-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.pending-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pending-figures {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.pending-value {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.pending-receive .pending-value {
+  color: var(--positive);
+}
+
+.pending-give .pending-value {
+  color: var(--negative);
+}
+
+.pending-inr {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.pending-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 /* Summary Strip */
@@ -1150,7 +1245,7 @@ select {
 }
 
 .col-actions {
-  width: 84px;
+  width: 156px;
   text-align: right;
 }
 
@@ -1187,6 +1282,63 @@ select {
 .method-badge.is-cash {
   background-color: var(--accent-cash-soft);
   color: var(--accent-cash);
+}
+
+.cell-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.status-badge.is-receive {
+  background-color: rgba(21, 128, 61, 0.12);
+  color: var(--positive);
+}
+
+.status-badge.is-give {
+  background-color: rgba(185, 28, 28, 0.12);
+  color: var(--negative);
+}
+
+[data-theme="dark"] .status-badge.is-receive {
+  background-color: rgba(76, 195, 138, 0.15);
+}
+
+[data-theme="dark"] .status-badge.is-give {
+  background-color: rgba(248, 113, 113, 0.15);
+}
+
+.status-badge.is-settled {
+  background-color: var(--bg-raised);
+  color: var(--text-muted);
+}
+
+.settle-btn {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-raised);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.settle-btn:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-card);
 }
 
 .cell-price {
@@ -1447,12 +1599,19 @@ select {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .field-item {
+  .field-item,
+  .field-method,
+  .field-kind,
+  .field-submit {
     grid-column: 1 / -1;
   }
 
+  .field-price,
+  .field-date {
+    grid-column: span 1;
+  }
+
   .field-submit {
-    grid-column: 1 / -1;
     justify-content: flex-start;
   }
 
@@ -1513,7 +1672,8 @@ select {
     width: 36px;
   }
 
-  .summary-grid {
+  .summary-grid,
+  .pending-grid {
     grid-template-columns: 1fr;
     gap: 12px;
   }
@@ -1521,6 +1681,20 @@ select {
   .expense-form {
     grid-template-columns: 1fr;
     gap: 12px;
+  }
+
+  .field-item,
+  .field-price,
+  .field-date,
+  .field-method,
+  .field-kind,
+  .field-submit {
+    grid-column: 1 / -1;
+  }
+
+  .kind-btn {
+    padding: 0 8px;
+    font-size: 13px;
   }
 
   .input {
@@ -1607,6 +1781,10 @@ select {
     min-width: 0;
   }
 
+  .ledger-controls #kindFilterSelect {
+    flex: 1 1 100%;
+  }
+
   /* Card-style ledger rows on mobile (zero horizontal scroll) */
   .ledger-table-wrap {
     overflow-x: visible;
@@ -1679,6 +1857,12 @@ select {
   .row-action-btn {
     width: 36px;
     height: 36px;
+  }
+
+  .settle-btn {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
   }
 
   .toast {
