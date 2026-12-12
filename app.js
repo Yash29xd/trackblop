@@ -5,8 +5,30 @@
     expenses: "trackblop.expenses.v1",
     settings: "trackblop.settings.v1",
     shortcuts: "trackblop.shortcuts.v1",
+    recurring: "trackblop.recurring.v1",
     fxHistory: "trackblop.fxHistory.v1",
   };
+
+  const CATEGORIES = {
+    food: "Food & Coffee",
+    groceries: "Groceries",
+    transit: "Transit",
+    bills: "Bills & Utilities",
+    shopping: "Shopping",
+    health: "Health",
+    entertainment: "Entertainment",
+    other: "Other",
+  };
+
+  const CATEGORY_KEYWORDS = [
+    ["transit", /\b(bus|metro|tram|train|uber|bolt|taxi|cab|flight|ticket|pass|fuel|petrol|parking)\b/i],
+    ["groceries", /\b(rewe|aldi|lidl|edeka|penny|kaufland|grocery|groceries|supermarket|produce|milk|bread|market)\b/i],
+    ["food", /\b(coffee|cafe|tea|bakery|lunch|dinner|breakfast|pizza|burger|falafel|restaurant|snack|beer|drink|boba)\b/i],
+    ["bills", /\b(rent|electricity|water|gas|internet|wifi|phone|mobile|subscription|icloud|spotify|netflix|cloud|utility|insurance)\b/i],
+    ["health", /\b(apotheke|pharmacy|doctor|dentist|medicine|gym|fitness|clinic|vitamin)\b/i],
+    ["entertainment", /\b(movie|cinema|concert|game|steam|museum|book|bookshop|theater)\b/i],
+    ["shopping", /\b(amazon|ikea|clothes|shoes|shirt|hardware|store|bag|electronics|gift)\b/i],
+  ];
 
   const IDB_NAME = "trackblop_db";
   const IDB_STORE = "kv";
@@ -15,6 +37,7 @@
   const state = {
     expenses: [],
     shortcuts: [],
+    recurring: [],
     fxHistory: {
       businessRates: {},
       resolvedDates: {},
@@ -25,26 +48,34 @@
       eurToInr: 100.0,
       fxCustom: false,
       fxUpdatedAt: null,
+      weeklyBudgetCents: 0,
+      monthlyBudgetCents: 0,
       gistToken: "",
       gistId: "",
       gistLastSync: null,
     },
     selectedMethod: "card",
     selectedKind: "own", // "own" | "receive" | "give"
+    categoryTouched: false,
     activeView: "weekly", // "weekly" | "monthly"
+    breakdownMode: "time", // "time" | "category"
     weekStart: getWeekStart(new Date()),
     monthDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
     filters: {
       search: "",
       method: "all", // "all" | "card" | "cash"
+      category: "all", // "all" | category key
       kind: "all", // "all" | "pending" | "receive" | "give" | "own"
       scope: "all", // "all" | "week" | "month"
+      day: "", // "" | "YYYY-MM-DD"
+      person: "", // "" | normalized lowercase person name
       sort: "date-desc",
     },
     editingId: null,
     isEditingShortcuts: false,
     shortcutModalMethod: "card",
     shortcutModalKind: "own",
+    deferredInstallPrompt: null,
     fxFetchPromise: null,
     fxFailedDates: new Set(),
     undoSnapshot: null,
@@ -58,6 +89,9 @@
     fxPill: document.getElementById("fxPill"),
     fxRateInput: document.getElementById("fxRateInput"),
     refreshFxBtn: document.getElementById("refreshFxBtn"),
+    recurringModalBtn: document.getElementById("recurringModalBtn"),
+    recurringCountPill: document.getElementById("recurringCountPill"),
+    installAppBtn: document.getElementById("installAppBtn"),
     storageModalBtn: document.getElementById("storageModalBtn"),
     storageDot: document.getElementById("storageDot"),
     storageBadgeText: document.getElementById("storageBadgeText"),
@@ -83,12 +117,34 @@
     shortcutEditId: document.getElementById("shortcutEditId"),
     shortcutItemInput: document.getElementById("shortcutItemInput"),
     shortcutPriceInput: document.getElementById("shortcutPriceInput"),
+    shortcutCategorySelect: document.getElementById("shortcutCategorySelect"),
     shortcutMethodButtons: Array.from(document.querySelectorAll("[data-shortcut-method]")),
     shortcutKindButtons: Array.from(document.querySelectorAll("[data-shortcut-kind]")),
+    shortcutPersonField: document.getElementById("shortcutPersonField"),
+    shortcutPersonInput: document.getElementById("shortcutPersonInput"),
     shortcutFormError: document.getElementById("shortcutFormError"),
     deleteShortcutBtn: document.getElementById("deleteShortcutBtn"),
     cancelShortcutBtn: document.getElementById("cancelShortcutBtn"),
     saveShortcutBtn: document.getElementById("saveShortcutBtn"),
+
+    recurringModal: document.getElementById("recurringModal"),
+    closeRecurringModalBtn: document.getElementById("closeRecurringModalBtn"),
+    recurringForm: document.getElementById("recurringForm"),
+    recurringEditId: document.getElementById("recurringEditId"),
+    recurringItemInput: document.getElementById("recurringItemInput"),
+    recurringPriceInput: document.getElementById("recurringPriceInput"),
+    recurringCategorySelect: document.getElementById("recurringCategorySelect"),
+    recurringMethodSelect: document.getElementById("recurringMethodSelect"),
+    recurringFreqSelect: document.getElementById("recurringFreqSelect"),
+    recurringDayMonthField: document.getElementById("recurringDayMonthField"),
+    recurringDayMonthInput: document.getElementById("recurringDayMonthInput"),
+    recurringDayWeekField: document.getElementById("recurringDayWeekField"),
+    recurringDayWeekSelect: document.getElementById("recurringDayWeekSelect"),
+    recurringFormError: document.getElementById("recurringFormError"),
+    saveRecurringBtn: document.getElementById("saveRecurringBtn"),
+    cancelRecurringEditBtn: document.getElementById("cancelRecurringEditBtn"),
+    recurringEmpty: document.getElementById("recurringEmpty"),
+    recurringList: document.getElementById("recurringList"),
 
     expenseForm: document.getElementById("expenseForm"),
     editingId: document.getElementById("editingId"),
@@ -97,8 +153,12 @@
     priceInput: document.getElementById("priceInput"),
     priceInrPreview: document.getElementById("priceInrPreview"),
     dateInput: document.getElementById("dateInput"),
+    categorySelect: document.getElementById("categorySelect"),
     methodButtons: Array.from(document.querySelectorAll("[data-method]")),
     kindButtons: Array.from(document.querySelectorAll("[data-kind]")),
+    personField: document.getElementById("personField"),
+    personInput: document.getElementById("personInput"),
+    personSuggestions: document.getElementById("personSuggestions"),
     kindHint: document.getElementById("kindHint"),
     submitExpenseBtn: document.getElementById("submitExpenseBtn"),
     cancelEditBtn: document.getElementById("cancelEditBtn"),
@@ -112,12 +172,21 @@
     pendingGiveInr: document.getElementById("pendingGiveInr"),
     pendingGiveCount: document.getElementById("pendingGiveCount"),
     filterGiveBtn: document.getElementById("filterGiveBtn"),
+    personBalancesCard: document.getElementById("personBalancesCard"),
+    personBalancesList: document.getElementById("personBalancesList"),
 
     weeklyRangeLabel: document.getElementById("weeklyRangeLabel"),
     weeklyTotalValue: document.getElementById("weeklyTotalValue"),
     weeklyInrValue: document.getElementById("weeklyInrValue"),
     weeklyDeltaLabel: document.getElementById("weeklyDeltaLabel"),
     weeklyCountLabel: document.getElementById("weeklyCountLabel"),
+    weeklyBudgetNote: document.getElementById("weeklyBudgetNote"),
+    weeklyBudgetBtn: document.getElementById("weeklyBudgetBtn"),
+    weeklyBudgetTrack: document.getElementById("weeklyBudgetTrack"),
+    weeklyBudgetFill: document.getElementById("weeklyBudgetFill"),
+    weeklyBudgetForm: document.getElementById("weeklyBudgetForm"),
+    weeklyBudgetInput: document.getElementById("weeklyBudgetInput"),
+    weeklyBudgetClearBtn: document.getElementById("weeklyBudgetClearBtn"),
     prevWeekBtn: document.getElementById("prevWeekBtn"),
     resetWeekBtn: document.getElementById("resetWeekBtn"),
     nextWeekBtn: document.getElementById("nextWeekBtn"),
@@ -127,6 +196,13 @@
     monthlyInrValue: document.getElementById("monthlyInrValue"),
     monthlyDeltaLabel: document.getElementById("monthlyDeltaLabel"),
     monthlyCountLabel: document.getElementById("monthlyCountLabel"),
+    monthlyBudgetNote: document.getElementById("monthlyBudgetNote"),
+    monthlyBudgetBtn: document.getElementById("monthlyBudgetBtn"),
+    monthlyBudgetTrack: document.getElementById("monthlyBudgetTrack"),
+    monthlyBudgetFill: document.getElementById("monthlyBudgetFill"),
+    monthlyBudgetForm: document.getElementById("monthlyBudgetForm"),
+    monthlyBudgetInput: document.getElementById("monthlyBudgetInput"),
+    monthlyBudgetClearBtn: document.getElementById("monthlyBudgetClearBtn"),
     prevMonthBtn: document.getElementById("prevMonthBtn"),
     resetMonthBtn: document.getElementById("resetMonthBtn"),
     nextMonthBtn: document.getElementById("nextMonthBtn"),
@@ -142,7 +218,8 @@
 
     chartHeading: document.getElementById("chartHeading"),
     chartSubheading: document.getElementById("chartSubheading"),
-    viewTabs: Array.from(document.querySelectorAll(".tab-btn")),
+    viewTabs: Array.from(document.querySelectorAll("[data-view]")),
+    breakdownTabs: Array.from(document.querySelectorAll("[data-breakdown-mode]")),
     chartStage: document.getElementById("chartStage"),
     spendingChart: document.getElementById("spendingChart"),
     chartTooltip: document.getElementById("chartTooltip"),
@@ -155,8 +232,12 @@
     breakdownList: document.getElementById("breakdownList"),
 
     ledgerCountBadge: document.getElementById("ledgerCountBadge"),
+    ledgerFilteredTotal: document.getElementById("ledgerFilteredTotal"),
+    dayFilterPill: document.getElementById("dayFilterPill"),
+    personFilterPill: document.getElementById("personFilterPill"),
     searchInput: document.getElementById("searchInput"),
     methodFilterButtons: Array.from(document.querySelectorAll("[data-method-filter]")),
+    categoryFilterSelect: document.getElementById("categoryFilterSelect"),
     kindFilterSelect: document.getElementById("kindFilterSelect"),
     scopeSelect: document.getElementById("scopeSelect"),
     sortSelect: document.getElementById("sortSelect"),
@@ -621,6 +702,34 @@
     );
   }
 
+  function normalizeCategory(cat) {
+    return typeof cat === "string" && Object.prototype.hasOwnProperty.call(CATEGORIES, cat)
+      ? cat
+      : "other";
+  }
+
+  function getCategoryLabel(cat) {
+    return CATEGORIES[normalizeCategory(cat)];
+  }
+
+  function guessCategory(itemText) {
+    const text = String(itemText || "").trim();
+    if (!text) return "other";
+    for (const [cat, regex] of CATEGORY_KEYWORDS) {
+      if (regex.test(text)) return cat;
+    }
+    return "other";
+  }
+
+  function getExpenseCategory(exp) {
+    return normalizeCategory(exp && exp.category);
+  }
+
+  function getExpensePerson(exp) {
+    if (!exp || typeof exp.person !== "string") return "";
+    return exp.person.trim();
+  }
+
   function isValidShortcutRecord(rec) {
     return (
       rec &&
@@ -631,6 +740,22 @@
       Number.isInteger(rec.priceCents) &&
       rec.priceCents > 0 &&
       (rec.method === "card" || rec.method === "cash")
+    );
+  }
+
+  function isValidRecurringRecord(rec) {
+    return (
+      rec &&
+      typeof rec === "object" &&
+      typeof rec.id === "string" &&
+      typeof rec.item === "string" &&
+      rec.item.trim().length > 0 &&
+      Number.isInteger(rec.priceCents) &&
+      rec.priceCents > 0 &&
+      (rec.method === "card" || rec.method === "cash") &&
+      (rec.frequency === "monthly" || rec.frequency === "weekly") &&
+      typeof rec.startDate === "string" &&
+      Boolean(parseLocalDate(rec.startDate))
     );
   }
 
@@ -678,6 +803,12 @@
           }
           state.settings.fxCustom = Boolean(parsed.fxCustom);
           state.settings.fxUpdatedAt = parsed.fxUpdatedAt || null;
+          if (Number.isInteger(parsed.weeklyBudgetCents) && parsed.weeklyBudgetCents > 0) {
+            state.settings.weeklyBudgetCents = parsed.weeklyBudgetCents;
+          }
+          if (Number.isInteger(parsed.monthlyBudgetCents) && parsed.monthlyBudgetCents > 0) {
+            state.settings.monthlyBudgetCents = parsed.monthlyBudgetCents;
+          }
           state.settings.gistToken = typeof parsed.gistToken === "string" ? parsed.gistToken : "";
           state.settings.gistId = typeof parsed.gistId === "string" ? parsed.gistId : "";
           state.settings.gistLastSync = parsed.gistLastSync || null;
@@ -699,6 +830,14 @@
         const parsed = JSON.parse(rawShortcuts);
         if (Array.isArray(parsed)) {
           state.shortcuts = parsed.filter(isValidShortcutRecord);
+        }
+      }
+
+      const rawRecurring = localStorage.getItem(STORAGE_KEYS.recurring);
+      if (rawRecurring) {
+        const parsed = JSON.parse(rawRecurring);
+        if (Array.isArray(parsed)) {
+          state.recurring = parsed.filter(isValidRecurringRecord);
         }
       }
 
@@ -746,6 +885,19 @@
       }
     }
 
+    if (state.recurring.length === 0) {
+      const idbRecurring = await idbGet(STORAGE_KEYS.recurring);
+      if (Array.isArray(idbRecurring) && idbRecurring.length > 0) {
+        state.recurring = idbRecurring.filter(isValidRecurringRecord);
+        try {
+          localStorage.setItem(STORAGE_KEYS.recurring, JSON.stringify(state.recurring));
+        } catch {
+          // Ignore
+        }
+        renderRecurringList();
+      }
+    }
+
     if (Object.keys(state.fxHistory.businessRates).length === 0) {
       const idbFx = await idbGet(STORAGE_KEYS.fxHistory);
       if (idbFx && typeof idbFx === "object") {
@@ -777,18 +929,22 @@
       await syncGistPull(true);
     }
 
+    processDueRecurringExpenses(true);
     syncMissingFxRates([], false, false);
   }
 
   function buildBackupPayload() {
     return {
       app: "TrackBlop",
-      version: 3,
+      version: 4,
       currency: "EUR",
       eurToInr: state.settings.eurToInr,
+      weeklyBudgetCents: state.settings.weeklyBudgetCents || 0,
+      monthlyBudgetCents: state.settings.monthlyBudgetCents || 0,
       exportedAt: new Date().toISOString(),
       expenses: state.expenses,
       shortcuts: state.shortcuts,
+      recurring: state.recurring,
     };
   }
 
@@ -811,6 +967,17 @@
       // Ignore
     }
     idbSet(STORAGE_KEYS.shortcuts, state.shortcuts);
+    writeToLinkedFile();
+    scheduleGistPush();
+  }
+
+  function saveRecurring() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.recurring, JSON.stringify(state.recurring));
+    } catch {
+      // Ignore
+    }
+    idbSet(STORAGE_KEYS.recurring, state.recurring);
     writeToLinkedFile();
     scheduleGistPush();
   }
@@ -887,6 +1054,20 @@
         state.shortcuts = parsed.shortcuts.filter(isValidShortcutRecord);
         saveShortcuts();
         renderShortcuts();
+      }
+      if (parsed && Array.isArray(parsed.recurring)) {
+        state.recurring = parsed.recurring.filter(isValidRecurringRecord);
+        saveRecurring();
+        renderRecurringList();
+      }
+      if (parsed && typeof parsed === "object") {
+        if (Number.isInteger(parsed.weeklyBudgetCents) && parsed.weeklyBudgetCents >= 0) {
+          state.settings.weeklyBudgetCents = parsed.weeklyBudgetCents;
+        }
+        if (Number.isInteger(parsed.monthlyBudgetCents) && parsed.monthlyBudgetCents >= 0) {
+          state.settings.monthlyBudgetCents = parsed.monthlyBudgetCents;
+        }
+        saveSettings();
       }
       state.fileHandle = handle;
       await idbSet("fileHandle", handle);
@@ -1048,6 +1229,19 @@
             }
             idbSet(STORAGE_KEYS.shortcuts, state.shortcuts);
             renderShortcuts();
+          }
+          if (parsed && Array.isArray(parsed.recurring)) {
+            const validRecurring = parsed.recurring.filter(isValidRecurringRecord);
+            state.recurring = mergeWithLocal
+              ? mergeById(state.recurring, validRecurring, isValidRecurringRecord)
+              : validRecurring;
+            try {
+              localStorage.setItem(STORAGE_KEYS.recurring, JSON.stringify(state.recurring));
+            } catch {
+              // Ignore
+            }
+            idbSet(STORAGE_KEYS.recurring, state.recurring);
+            renderRecurringList();
           }
           renderAll();
           syncMissingFxRates([], false, false);
@@ -1336,7 +1530,94 @@
       els.splitBarCash.style.width = `${100 - cardPct}%`;
     }
 
+    renderBudgetBar({
+      periodNoun: "weekly",
+      spentCents: weekStats.total,
+      budgetCents: state.settings.weeklyBudgetCents,
+      startDate: week.start,
+      endDate: week.end,
+      totalDays: 7,
+      noteEl: els.weeklyBudgetNote,
+      btnEl: els.weeklyBudgetBtn,
+      trackEl: els.weeklyBudgetTrack,
+      fillEl: els.weeklyBudgetFill,
+    });
+
+    renderBudgetBar({
+      periodNoun: "monthly",
+      spentCents: monthStats.total,
+      budgetCents: state.settings.monthlyBudgetCents,
+      startDate: month.start,
+      endDate: month.end,
+      totalDays: month.daysInMonth,
+      noteEl: els.monthlyBudgetNote,
+      btnEl: els.monthlyBudgetBtn,
+      trackEl: els.monthlyBudgetTrack,
+      fillEl: els.monthlyBudgetFill,
+    });
+
     renderPendingSummaries();
+  }
+
+  function renderBudgetBar({
+    periodNoun,
+    spentCents,
+    budgetCents,
+    startDate,
+    endDate,
+    totalDays,
+    noteEl,
+    btnEl,
+    trackEl,
+    fillEl,
+  }) {
+    if (!budgetCents || budgetCents <= 0) {
+      noteEl.textContent = `No ${periodNoun} limit`;
+      noteEl.className = "budget-note mono";
+      btnEl.textContent = "Set limit";
+      trackEl.hidden = true;
+      fillEl.style.width = "0%";
+      return;
+    }
+
+    trackEl.hidden = false;
+    btnEl.textContent = `${formatEur(budgetCents)} limit`;
+    const pct = Math.round((spentCents / budgetCents) * 100);
+    const barPct = Math.min(100, Math.max(0, pct));
+    const remaining = budgetCents - spentCents;
+
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const inPeriod = today >= startDate && today <= endDate;
+
+    fillEl.style.width = `${barPct}%`;
+    fillEl.classList.remove("is-warn", "is-over");
+    noteEl.className = "budget-note mono";
+
+    if (remaining < 0) {
+      fillEl.classList.add("is-over");
+      noteEl.classList.add("is-over");
+      noteEl.textContent = `Over by ${formatEur(-remaining)} (${pct}%)`;
+      return;
+    }
+
+    if (inPeriod) {
+      const daysElapsed = Math.max(1, Math.floor((today - startDate) / 86400000) + 1);
+      const daysLeft = Math.max(1, totalDays - daysElapsed + 1);
+      const perDay = Math.round(remaining / daysLeft);
+      const elapsedPct = (daysElapsed / totalDays) * 100;
+      if (pct >= 85 || pct > elapsedPct + 15) {
+        fillEl.classList.add("is-warn");
+        noteEl.classList.add("is-warn");
+      }
+      noteEl.textContent = `${pct}% · ${formatEur(remaining)} left (${formatEur(perDay)}/d)`;
+    } else {
+      if (pct >= 85) {
+        fillEl.classList.add("is-warn");
+        noteEl.classList.add("is-warn");
+      }
+      noteEl.textContent = `${pct}% used · ${formatEur(remaining)} left`;
+    }
   }
 
   function renderPendingSummaries() {
@@ -1359,6 +1640,139 @@
     els.pendingGiveInr.textContent = formatInrAmount(giveStats.totalInr, true);
     els.pendingGiveCount.textContent = `${giveStats.count} pending`;
     els.filterGiveBtn.textContent = state.filters.kind === "give" ? "Show all" : "View";
+
+    renderPersonBalances();
+  }
+
+  function renderPersonBalances() {
+    const map = new Map();
+    const knownPeople = new Set();
+
+    for (const exp of state.expenses) {
+      const person = getExpensePerson(exp);
+      if (!person) continue;
+      knownPeople.add(person);
+      const kind = getExpenseKind(exp);
+      if (kind === "own" || isExpenseSettled(exp)) continue;
+
+      const key = person.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, { key, name: person, netCents: 0, netInr: 0, count: 0 });
+      }
+      const entry = map.get(key);
+      const inr = eurCentsToInr(exp.priceCents, exp.date);
+      if (kind === "receive") {
+        entry.netCents += exp.priceCents;
+        entry.netInr += inr;
+      } else {
+        entry.netCents -= exp.priceCents;
+        entry.netInr -= inr;
+      }
+      entry.count += 1;
+    }
+
+    for (const sc of state.shortcuts) {
+      const p = getExpensePerson(sc);
+      if (p) knownPeople.add(p);
+    }
+
+    if (els.personSuggestions) {
+      els.personSuggestions.textContent = "";
+      for (const name of Array.from(knownPeople).sort((a, b) => a.localeCompare(b))) {
+        const opt = document.createElement("option");
+        opt.value = name;
+        els.personSuggestions.appendChild(opt);
+      }
+    }
+
+    if (map.size === 0) {
+      els.personBalancesCard.hidden = true;
+      els.personBalancesList.textContent = "";
+      return;
+    }
+
+    els.personBalancesCard.hidden = false;
+    els.personBalancesList.textContent = "";
+    const list = Array.from(map.values()).sort(
+      (a, b) => Math.abs(b.netCents) - Math.abs(a.netCents) || a.name.localeCompare(b.name)
+    );
+
+    for (const item of list) {
+      const chip = document.createElement("div");
+      chip.className = "person-balance-chip";
+
+      const filterBtn = document.createElement("button");
+      filterBtn.type = "button";
+      filterBtn.className = "person-balance-filter";
+      filterBtn.title = `Filter ledger by ${item.name}`;
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "person-balance-name";
+      nameEl.textContent = item.name;
+
+      const amtEl = document.createElement("span");
+      amtEl.className = "person-balance-amt mono";
+      if (item.netCents > 0) {
+        amtEl.classList.add("is-receive");
+        amtEl.textContent = `owes you ${formatEur(item.netCents)}`;
+      } else if (item.netCents < 0) {
+        amtEl.classList.add("is-give");
+        amtEl.textContent = `you owe ${formatEur(-item.netCents)}`;
+      } else {
+        amtEl.classList.add("is-even");
+        amtEl.textContent = "settled net €0.00";
+      }
+
+      filterBtn.append(nameEl, amtEl);
+      filterBtn.addEventListener("click", () => {
+        state.filters.person = state.filters.person === item.key ? "" : item.key;
+        if (state.filters.person) {
+          state.filters.kind = "pending";
+          els.kindFilterSelect.value = "pending";
+          document.getElementById("ledgerHeading").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+        renderLedger();
+      });
+
+      const settleBtn = document.createElement("button");
+      settleBtn.type = "button";
+      settleBtn.className = "settle-btn";
+      settleBtn.textContent = "Settle all";
+      settleBtn.title = `Mark all ${item.count} pending entries with ${item.name} as settled`;
+      settleBtn.addEventListener("click", () => settlePersonBalances(item.key, item.name));
+
+      chip.append(filterBtn, settleBtn);
+      els.personBalancesList.appendChild(chip);
+    }
+  }
+
+  function settlePersonBalances(personKey, displayName) {
+    let changed = 0;
+    const prevSnapshot = state.expenses.map((x) => ({ ...x }));
+    state.expenses = state.expenses.map((exp) => {
+      const kind = getExpenseKind(exp);
+      if (
+        kind !== "own" &&
+        !isExpenseSettled(exp) &&
+        getExpensePerson(exp).toLowerCase() === personKey
+      ) {
+        changed += 1;
+        return { ...exp, settled: true };
+      }
+      return exp;
+    });
+    if (changed === 0) return;
+
+    state.undoSnapshot = {
+      type: "expenses",
+      expenses: prevSnapshot,
+    };
+    if (state.filters.person === personKey) {
+      state.filters.person = "";
+    }
+    saveExpenses();
+    renderAll();
+    showToast(`Settled ${changed} pending ${changed === 1 ? "entry" : "entries"} with ${displayName}.`, true);
   }
 
   /* -------------------- Render Chart & Breakdown -------------------- */
@@ -1440,9 +1854,12 @@
     els.chartSubheading.textContent = isWeekly
       ? "Daily spending from Monday through Sunday (EUR)"
       : `Daily spending across ${formatMonthLabel(state.monthDate)} (EUR)`;
-    els.breakdownSubheading.textContent = isWeekly
-      ? "Day-by-day totals"
-      : "Week-by-week totals";
+    els.breakdownSubheading.textContent =
+      state.breakdownMode === "category"
+        ? "Spending by category"
+        : isWeekly
+          ? "Day-by-day totals"
+          : "Week-by-week totals";
 
     const { bars, expenses, daysElapsed } = buildChartData();
     renderSvgChart(bars, isWeekly);
@@ -1501,11 +1918,12 @@
       const barX = slotX + (slotW - barW) / 2;
 
       const group = document.createElementNS(ns, "g");
-      group.setAttribute("class", "chart-bar-group");
+      const isSelectedDay = state.filters.day === bar.key;
+      group.setAttribute("class", `chart-bar-group${isSelectedDay ? " is-selected" : ""}`);
       group.setAttribute("tabindex", "0");
       group.setAttribute(
         "aria-label",
-        `${bar.fullLabel}: ${formatEur(bar.total)} (${formatInrAmount(bar.totalInr, false)}, ${bar.count} items)`
+        `${bar.fullLabel}: ${formatEur(bar.total)} (${formatInrAmount(bar.totalInr, false)}, ${bar.count} items). Click to filter ledger.`
       );
 
       const bg = document.createElementNS(ns, "rect");
@@ -1574,6 +1992,13 @@
       group.addEventListener("click", (e) => {
         e.stopPropagation();
         showTip();
+        state.filters.day = state.filters.day === bar.key ? "" : bar.key;
+        if (state.filters.day) {
+          state.filters.scope = "all";
+          els.scopeSelect.value = "all";
+        }
+        renderSvgChart(bars, isWeekly);
+        renderLedger();
       });
       group.addEventListener("mouseleave", hideChartTooltip);
       group.addEventListener("blur", hideChartTooltip);
@@ -1659,7 +2084,26 @@
     els.breakdownList.textContent = "";
 
     let rows = [];
-    if (isWeekly) {
+    if (state.breakdownMode === "category") {
+      const catTotals = new Map();
+      for (const exp of expenses) {
+        const cat = getExpenseCategory(exp);
+        if (!catTotals.has(cat)) {
+          catTotals.set(cat, { name: getCategoryLabel(cat), total: 0, totalInr: 0, isCurrent: false });
+        }
+        const entry = catTotals.get(cat);
+        entry.total += exp.priceCents;
+        entry.totalInr += eurCentsToInr(exp.priceCents, exp.date);
+      }
+      rows = Array.from(catTotals.values()).sort((a, b) => b.total - a.total);
+      if (rows.length === 0) {
+        const emptyLi = document.createElement("li");
+        emptyLi.className = "panel-sub";
+        emptyLi.textContent = "No spending in this period yet.";
+        els.breakdownList.appendChild(emptyLi);
+        return;
+      }
+    } else if (isWeekly) {
       rows = bars.map((b) => ({
         name: `${b.shortLabel} ${b.subLabel}`,
         total: b.total,
@@ -1743,13 +2187,18 @@
     const filtered = state.expenses.filter((exp) => {
       const kind = getExpenseKind(exp);
       const settled = isExpenseSettled(exp);
+      const cat = getExpenseCategory(exp);
+      const person = getExpensePerson(exp).toLowerCase();
       if (methodFilter !== "all" && exp.method !== methodFilter) return false;
+      if (state.filters.category !== "all" && cat !== state.filters.category) return false;
       if (state.filters.kind === "pending" && (kind === "own" || settled)) return false;
       if (state.filters.kind === "receive" && kind !== "receive") return false;
       if (state.filters.kind === "give" && kind !== "give") return false;
       if (state.filters.kind === "own" && kind !== "own") return false;
+      if (state.filters.day && exp.date !== state.filters.day) return false;
+      if (state.filters.person && person !== state.filters.person) return false;
       if (rangeStart && (exp.date < rangeStart || exp.date > rangeEnd)) return false;
-      if (query && !exp.item.toLowerCase().includes(query)) return false;
+      if (query && !exp.item.toLowerCase().includes(query) && !person.includes(query)) return false;
       return true;
     });
 
@@ -1776,11 +2225,28 @@
   function renderLedger() {
     const items = getFilteredExpenses();
     const totalCount = state.expenses.length;
+    const filteredStats = sumExpenses(items);
 
     els.ledgerCountBadge.textContent =
       items.length === totalCount
         ? `${totalCount} ${totalCount === 1 ? "entry" : "entries"}`
         : `${items.length} of ${totalCount}`;
+
+    els.ledgerFilteredTotal.textContent = `${formatEur(filteredStats.total)} · ${formatInrAmount(filteredStats.totalInr, true)}`;
+
+    if (state.filters.day) {
+      els.dayFilterPill.hidden = false;
+      els.dayFilterPill.textContent = `Day: ${formatCompactDate(state.filters.day)} ×`;
+    } else {
+      els.dayFilterPill.hidden = true;
+    }
+
+    if (state.filters.person) {
+      els.personFilterPill.hidden = false;
+      els.personFilterPill.textContent = `Person: ${state.filters.person} ×`;
+    } else {
+      els.personFilterPill.hidden = true;
+    }
 
     els.storageStatus.textContent = `${totalCount} saved`;
     els.ledgerBody.textContent = "";
@@ -1837,8 +2303,17 @@
       badge.appendChild(methodText);
       badgesWrap.appendChild(badge);
 
+      const cat = getExpenseCategory(exp);
+      if (cat !== "other") {
+        const catBadge = document.createElement("span");
+        catBadge.className = "category-badge";
+        catBadge.textContent = getCategoryLabel(cat);
+        badgesWrap.appendChild(catBadge);
+      }
+
       const kind = getExpenseKind(exp);
       const settled = isExpenseSettled(exp);
+      const person = getExpensePerson(exp);
       if (kind !== "own") {
         const statusBadge = document.createElement("span");
         if (settled) {
@@ -1847,6 +2322,9 @@
         } else {
           statusBadge.className = `status-badge is-${kind}`;
           statusBadge.textContent = kind === "receive" ? "To receive" : "To give";
+        }
+        if (person) {
+          statusBadge.textContent += ` · ${person}`;
         }
         badgesWrap.appendChild(statusBadge);
       }
@@ -1915,6 +2393,7 @@
 
   function renderAll() {
     renderShortcuts();
+    renderRecurringBadge();
     renderSummaries();
     renderAnalytics();
     renderLedger();
@@ -1972,7 +2451,9 @@
       if (kind !== "own") {
         const tag = document.createElement("span");
         tag.className = `shortcut-chip-tag is-${kind}`;
-        tag.textContent = kind === "receive" ? "Receive" : "Give";
+        const scPerson = getExpensePerson(sc);
+        tag.textContent =
+          (kind === "receive" ? "Receive" : "Give") + (scPerson ? ` · ${scPerson}` : "");
         btn.appendChild(tag);
       }
 
@@ -2028,8 +2509,10 @@
       item: sc.item,
       priceCents: sc.priceCents,
       date: dateStr,
+      category: normalizeCategory(sc.category || guessCategory(sc.item)),
       method: sc.method,
       kind: getExpenseKind(sc),
+      person: getExpenseKind(sc) === "own" ? "" : getExpensePerson(sc),
       settled: false,
       createdAt: Date.now(),
     };
@@ -2064,6 +2547,7 @@
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-checked", active ? "true" : "false");
     }
+    els.shortcutPersonField.hidden = state.shortcutModalKind === "own";
   }
 
   function showShortcutFormError(msg) {
@@ -2085,6 +2569,8 @@
       els.shortcutModalTitle.textContent = "Edit shortcut";
       els.shortcutItemInput.value = sc.item;
       els.shortcutPriceInput.value = (sc.priceCents / 100).toFixed(2);
+      els.shortcutCategorySelect.value = normalizeCategory(sc.category || guessCategory(sc.item));
+      els.shortcutPersonInput.value = getExpensePerson(sc);
       setShortcutModalMethod(sc.method);
       setShortcutModalKind(getExpenseKind(sc));
       els.deleteShortcutBtn.hidden = false;
@@ -2094,6 +2580,8 @@
       els.shortcutModalTitle.textContent = "New shortcut";
       els.shortcutItemInput.value = "";
       els.shortcutPriceInput.value = "";
+      els.shortcutCategorySelect.value = "other";
+      els.shortcutPersonInput.value = "";
       setShortcutModalMethod("card");
       setShortcutModalKind("own");
       els.deleteShortcutBtn.hidden = true;
@@ -2112,6 +2600,8 @@
     e.preventDefault();
     const item = els.shortcutItemInput.value.trim();
     const priceRaw = els.shortcutPriceInput.value.trim();
+    const category = normalizeCategory(els.shortcutCategorySelect.value);
+    const person = state.shortcutModalKind === "own" ? "" : els.shortcutPersonInput.value.trim();
 
     if (!item) {
       showShortcutFormError("Enter an item name.");
@@ -2135,8 +2625,10 @@
           ...state.shortcuts[idx],
           item,
           priceCents,
+          category,
           method: state.shortcutModalMethod,
           kind: state.shortcutModalKind,
+          person,
         };
       }
       saveShortcuts();
@@ -2148,8 +2640,10 @@
         id: generateId(),
         item,
         priceCents,
+        category,
         method: state.shortcutModalMethod,
         kind: state.shortcutModalKind,
+        person,
       });
       saveShortcuts();
       renderShortcuts();
@@ -2173,6 +2667,342 @@
     showToast(`Deleted shortcut "${removed.item}".`, true);
   }
 
+  /* -------------------- Recurring Bills & Subscriptions -------------------- */
+
+  const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+  function renderRecurringBadge() {
+    const activeCount = state.recurring.filter((r) => r.active !== false).length;
+    if (activeCount > 0) {
+      els.recurringCountPill.hidden = false;
+      els.recurringCountPill.textContent = String(activeCount);
+    } else {
+      els.recurringCountPill.hidden = true;
+    }
+  }
+
+  function toggleRecurringFrequencyFields() {
+    const isWeekly = els.recurringFreqSelect.value === "weekly";
+    els.recurringDayMonthField.hidden = isWeekly;
+    els.recurringDayWeekField.hidden = !isWeekly;
+  }
+
+  function showRecurringFormError(msg) {
+    if (!msg) {
+      els.recurringFormError.hidden = true;
+      els.recurringFormError.textContent = "";
+    } else {
+      els.recurringFormError.hidden = false;
+      els.recurringFormError.textContent = msg;
+    }
+  }
+
+  function resetRecurringForm() {
+    els.recurringEditId.value = "";
+    els.recurringItemInput.value = "";
+    els.recurringPriceInput.value = "";
+    els.recurringCategorySelect.value = "bills";
+    els.recurringMethodSelect.value = "card";
+    els.recurringFreqSelect.value = "monthly";
+    els.recurringDayMonthInput.value = String(new Date().getDate());
+    els.recurringDayWeekSelect.value = String(new Date().getDay());
+    els.saveRecurringBtn.textContent = "Add recurring";
+    els.cancelRecurringEditBtn.hidden = true;
+    toggleRecurringFrequencyFields();
+    showRecurringFormError("");
+  }
+
+  function openRecurringModal() {
+    resetRecurringForm();
+    renderRecurringList();
+    els.recurringModal.hidden = false;
+    els.recurringItemInput.focus();
+  }
+
+  function closeRecurringModal() {
+    els.recurringModal.hidden = true;
+    showRecurringFormError("");
+  }
+
+  function getMonthlyDueDateStr(year, month, dayOfMonth) {
+    const maxDay = new Date(year, month + 1, 0).getDate();
+    const clamped = Math.max(1, Math.min(dayOfMonth, maxDay));
+    return toLocalDateStr(new Date(year, month, clamped));
+  }
+
+  function collectDueDatesForRule(rule, todayStr) {
+    const afterStr = rule.lastLoggedDate || toLocalDateStr(addDays(parseLocalDate(rule.startDate), -1));
+    const minWindowDate = toLocalDateStr(addDays(parseLocalDate(todayStr), -365));
+    const effectiveStart = rule.startDate > minWindowDate ? rule.startDate : minWindowDate;
+    const due = [];
+
+    if (rule.frequency === "weekly") {
+      const targetDow = Number.isInteger(rule.dayOfWeek) ? rule.dayOfWeek : 1;
+      let cursor = parseLocalDate(effectiveStart);
+      const todayDate = parseLocalDate(todayStr);
+      while (cursor <= todayDate && due.length < 12) {
+        const str = toLocalDateStr(cursor);
+        if (cursor.getDay() === targetDow && str > afterStr && str <= todayStr) {
+          due.push(str);
+        }
+        cursor = addDays(cursor, 1);
+      }
+      return due;
+    }
+
+    const dom = Number.isInteger(rule.dayOfMonth) ? rule.dayOfMonth : 1;
+    const startParsed = parseLocalDate(effectiveStart);
+    const todayParsed = parseLocalDate(todayStr);
+    let y = startParsed.getFullYear();
+    let m = startParsed.getMonth();
+    const endY = todayParsed.getFullYear();
+    const endM = todayParsed.getMonth();
+
+    while ((y < endY || (y === endY && m <= endM)) && due.length < 12) {
+      const dueStr = getMonthlyDueDateStr(y, m, dom);
+      if (dueStr >= rule.startDate && dueStr > afterStr && dueStr <= todayStr) {
+        due.push(dueStr);
+      }
+      m += 1;
+      if (m > 11) {
+        m = 0;
+        y += 1;
+      }
+    }
+    return due;
+  }
+
+  function processDueRecurringExpenses(showFeedback = true) {
+    if (state.recurring.length === 0) return 0;
+    const todayStr = toLocalDateStr(new Date());
+    let loggedCount = 0;
+    const newDates = [];
+
+    for (const rule of state.recurring) {
+      if (rule.active === false) continue;
+      const dueDates = collectDueDatesForRule(rule, todayStr);
+      if (dueDates.length === 0) continue;
+
+      for (const dueStr of dueDates) {
+        state.expenses.push({
+          id: generateId(),
+          item: rule.item,
+          priceCents: rule.priceCents,
+          date: dueStr,
+          category: normalizeCategory(rule.category),
+          method: rule.method,
+          kind: "own",
+          person: "",
+          settled: false,
+          createdAt: Date.now() + loggedCount,
+        });
+        newDates.push(dueStr);
+        loggedCount += 1;
+      }
+      rule.lastLoggedDate = dueDates[dueDates.length - 1];
+    }
+
+    if (loggedCount > 0) {
+      saveExpenses();
+      saveRecurring();
+      renderAll();
+      renderRecurringList();
+      syncMissingFxRates(newDates, false, false);
+      if (showFeedback) {
+        showToast(
+          `Auto-logged ${loggedCount} recurring ${loggedCount === 1 ? "bill" : "bills"}.`,
+          false
+        );
+      }
+    }
+    return loggedCount;
+  }
+
+  function handleRecurringSubmit(e) {
+    e.preventDefault();
+    const item = els.recurringItemInput.value.trim();
+    const priceRaw = els.recurringPriceInput.value.trim();
+    const category = normalizeCategory(els.recurringCategorySelect.value);
+    const method = els.recurringMethodSelect.value === "cash" ? "cash" : "card";
+    const frequency = els.recurringFreqSelect.value === "weekly" ? "weekly" : "monthly";
+    const dayOfMonth = Math.max(1, Math.min(31, Number(els.recurringDayMonthInput.value) || 1));
+    const dayOfWeek = Math.max(0, Math.min(6, Number(els.recurringDayWeekSelect.value) || 0));
+
+    if (!item) {
+      showRecurringFormError("Enter an item name.");
+      els.recurringItemInput.focus();
+      return;
+    }
+    const priceNum = Number(priceRaw);
+    const priceCents = Math.round(priceNum * 100);
+    if (!priceRaw || !Number.isFinite(priceNum) || priceCents <= 0) {
+      showRecurringFormError("Enter a valid EUR price greater than zero.");
+      els.recurringPriceInput.focus();
+      return;
+    }
+
+    const editId = els.recurringEditId.value;
+    const todayStr = toLocalDateStr(new Date());
+
+    if (editId) {
+      const idx = state.recurring.findIndex((r) => r.id === editId);
+      if (idx !== -1) {
+        state.recurring[idx] = {
+          ...state.recurring[idx],
+          item,
+          priceCents,
+          category,
+          method,
+          frequency,
+          dayOfMonth,
+          dayOfWeek,
+        };
+      }
+      saveRecurring();
+      resetRecurringForm();
+      renderRecurringBadge();
+      renderRecurringList();
+      showToast(`Updated recurring bill "${item}".`, false);
+    } else {
+      state.recurring.push({
+        id: generateId(),
+        item,
+        priceCents,
+        category,
+        method,
+        frequency,
+        dayOfMonth,
+        dayOfWeek,
+        startDate: todayStr,
+        lastLoggedDate: null,
+        active: true,
+      });
+      saveRecurring();
+      resetRecurringForm();
+      renderRecurringBadge();
+      const addedNow = processDueRecurringExpenses(false);
+      renderRecurringList();
+      showToast(
+        addedNow > 0
+          ? `Added "${item}" and logged today's due entry.`
+          : `Added recurring bill "${item}".`,
+        false
+      );
+    }
+  }
+
+  function renderRecurringList() {
+    renderRecurringBadge();
+    if (!els.recurringList) return;
+    els.recurringList.textContent = "";
+    if (state.recurring.length === 0) {
+      els.recurringEmpty.hidden = false;
+      return;
+    }
+    els.recurringEmpty.hidden = true;
+
+    for (const rule of state.recurring) {
+      const li = document.createElement("li");
+      li.className = `recurring-item${rule.active === false ? " is-paused" : ""}`;
+
+      const main = document.createElement("div");
+      main.className = "recurring-item-main";
+
+      const title = document.createElement("span");
+      title.className = "recurring-item-title";
+      title.textContent = `${rule.item} · ${formatEur(rule.priceCents)}`;
+
+      const scheduleLabel =
+        rule.frequency === "weekly"
+          ? `Every ${WEEKDAY_NAMES[rule.dayOfWeek ?? 1]}`
+          : `Monthly on day ${rule.dayOfMonth ?? 1}`;
+      const meta = document.createElement("span");
+      meta.className = "recurring-item-meta mono";
+      const lastLabel = rule.lastLoggedDate ? ` · Last: ${formatCompactDate(rule.lastLoggedDate)}` : "";
+      meta.textContent = `${scheduleLabel} · ${rule.method === "card" ? "Card" : "Cash"} · ${getCategoryLabel(rule.category)}${lastLabel}`;
+
+      main.append(title, meta);
+
+      const actions = document.createElement("div");
+      actions.className = "recurring-item-actions";
+
+      const logBtn = document.createElement("button");
+      logBtn.type = "button";
+      logBtn.className = "btn btn-secondary btn-xs";
+      logBtn.textContent = "Log now";
+      logBtn.addEventListener("click", () => {
+        const todayStr = toLocalDateStr(new Date());
+        state.undoSnapshot = {
+          type: "expenses",
+          expenses: state.expenses.map((x) => ({ ...x })),
+        };
+        state.expenses.push({
+          id: generateId(),
+          item: rule.item,
+          priceCents: rule.priceCents,
+          date: todayStr,
+          category: normalizeCategory(rule.category),
+          method: rule.method,
+          kind: "own",
+          person: "",
+          settled: false,
+          createdAt: Date.now(),
+        });
+        rule.lastLoggedDate = todayStr;
+        saveExpenses();
+        saveRecurring();
+        renderAll();
+        renderRecurringList();
+        syncMissingFxRates([todayStr], false, false);
+        showToast(`Logged ${rule.item} (${formatEur(rule.priceCents)}).`, true);
+      });
+
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "btn btn-secondary btn-xs";
+      toggleBtn.textContent = rule.active === false ? "Resume" : "Pause";
+      toggleBtn.addEventListener("click", () => {
+        rule.active = rule.active === false;
+        saveRecurring();
+        renderRecurringList();
+      });
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-secondary btn-xs";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", () => {
+        els.recurringEditId.value = rule.id;
+        els.recurringItemInput.value = rule.item;
+        els.recurringPriceInput.value = (rule.priceCents / 100).toFixed(2);
+        els.recurringCategorySelect.value = normalizeCategory(rule.category);
+        els.recurringMethodSelect.value = rule.method;
+        els.recurringFreqSelect.value = rule.frequency;
+        els.recurringDayMonthInput.value = String(rule.dayOfMonth ?? 1);
+        els.recurringDayWeekSelect.value = String(rule.dayOfWeek ?? 1);
+        toggleRecurringFrequencyFields();
+        els.saveRecurringBtn.textContent = "Save changes";
+        els.cancelRecurringEditBtn.hidden = false;
+        els.recurringItemInput.focus();
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-secondary btn-xs btn-danger";
+      delBtn.textContent = "Delete";
+      delBtn.addEventListener("click", () => {
+        state.recurring = state.recurring.filter((r) => r.id !== rule.id);
+        saveRecurring();
+        renderRecurringList();
+        showToast(`Removed recurring bill "${rule.item}".`, false);
+      });
+
+      actions.append(logBtn, toggleBtn, editBtn, delBtn);
+      li.append(main, actions);
+      els.recurringList.appendChild(li);
+    }
+  }
+
   /* -------------------- Form & CRUD -------------------- */
 
   function setPaymentMethod(method) {
@@ -2191,6 +3021,7 @@
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-checked", active ? "true" : "false");
     }
+    els.personField.hidden = state.selectedKind === "own";
     if (state.selectedKind === "receive") {
       els.kindHint.textContent =
         "You paid for someone else — tracked in Pending to receive (excluded from personal spending).";
@@ -2217,10 +3048,13 @@
 
   function resetForm() {
     state.editingId = null;
+    state.categoryTouched = false;
     els.editingId.value = "";
     els.itemInput.value = "";
     els.priceInput.value = "";
     els.dateInput.value = toLocalDateStr(new Date());
+    els.categorySelect.value = "other";
+    els.personInput.value = "";
     updatePriceInrPreview();
     setPaymentMethod("card");
     setExpenseKind("own");
@@ -2236,10 +3070,13 @@
     if (!exp) return;
 
     state.editingId = id;
+    state.categoryTouched = true;
     els.editingId.value = id;
     els.itemInput.value = exp.item;
     els.priceInput.value = (exp.priceCents / 100).toFixed(2);
     els.dateInput.value = exp.date;
+    els.categorySelect.value = getExpenseCategory(exp);
+    els.personInput.value = getExpensePerson(exp);
     updatePriceInrPreview();
     setPaymentMethod(exp.method);
     setExpenseKind(getExpenseKind(exp));
@@ -2256,6 +3093,8 @@
     const item = els.itemInput.value.trim();
     const priceRaw = els.priceInput.value.trim();
     const dateStr = els.dateInput.value;
+    const category = normalizeCategory(els.categorySelect.value);
+    const person = state.selectedKind === "own" ? "" : els.personInput.value.trim();
 
     if (!item) {
       showFormError("Enter an item name.");
@@ -2289,8 +3128,10 @@
           item,
           priceCents,
           date: dateStr,
+          category,
           method: state.selectedMethod,
           kind: nextKind,
+          person,
           settled: nextKind === "own" ? false : prev.kind === nextKind ? Boolean(prev.settled) : false,
         };
         saveExpenses();
@@ -2304,8 +3145,10 @@
         item,
         priceCents,
         date: dateStr,
+        category,
         method: state.selectedMethod,
         kind: state.selectedKind,
+        person,
         settled: false,
         createdAt: Date.now(),
       };
@@ -2314,9 +3157,12 @@
 
       state.weekStart = getWeekStart(parsedDate);
       state.monthDate = new Date(parsedDate.getFullYear(), parsedDate.getMonth(), 1);
+      state.categoryTouched = false;
 
       els.itemInput.value = "";
       els.priceInput.value = "";
+      els.categorySelect.value = "other";
+      els.personInput.value = "";
       updatePriceInrPreview();
       showFormError("");
       els.itemInput.focus();
@@ -2427,7 +3273,9 @@
     }
 
     const sorted = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date));
-    const lines = ["Date,Item,Payment Method,Settlement,Price (EUR),FX Rate (EUR/INR),Approx (INR)"];
+    const lines = [
+      "Date,Item,Category,Payment Method,Settlement,Person,Price (EUR),FX Rate (EUR/INR),Approx (INR)",
+    ];
     for (const exp of sorted) {
       const eur = (exp.priceCents / 100).toFixed(2);
       const rateInfo = getRateInfoForDate(exp.date);
@@ -2448,8 +3296,10 @@
         [
           escapeCsvCell(exp.date),
           escapeCsvCell(exp.item),
+          escapeCsvCell(getCategoryLabel(getExpenseCategory(exp))),
           escapeCsvCell(exp.method === "card" ? "Card" : "Cash"),
           escapeCsvCell(settlementLabel),
+          escapeCsvCell(getExpensePerson(exp)),
           escapeCsvCell(eur),
           escapeCsvCell(rateInfo.rate.toFixed(2)),
           escapeCsvCell(inr),
@@ -2499,6 +3349,19 @@
           state.shortcuts = parsed.shortcuts.filter(isValidShortcutRecord);
           saveShortcuts();
         }
+        if (parsed && Array.isArray(parsed.recurring)) {
+          state.recurring = parsed.recurring.filter(isValidRecurringRecord);
+          saveRecurring();
+        }
+        if (parsed && typeof parsed === "object") {
+          if (Number.isInteger(parsed.weeklyBudgetCents) && parsed.weeklyBudgetCents >= 0) {
+            state.settings.weeklyBudgetCents = parsed.weeklyBudgetCents;
+          }
+          if (Number.isInteger(parsed.monthlyBudgetCents) && parsed.monthlyBudgetCents >= 0) {
+            state.settings.monthlyBudgetCents = parsed.monthlyBudgetCents;
+          }
+          saveSettings();
+        }
         saveExpenses();
         renderAll();
         syncMissingFxRates([], false, false);
@@ -2529,20 +3392,20 @@
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const samples = [
-      { offset: 0, item: "Pour-over coffee", cents: 420, method: "card", kind: "own" },
-      { offset: 0, item: "Bakery sourdough loaf", cents: 580, method: "cash", kind: "own" },
-      { offset: 0, item: "Friend's train ticket (split)", cents: 2400, method: "card", kind: "receive" },
-      { offset: -1, item: "Shared pizza (Alex paid)", cents: 1350, method: "cash", kind: "give" },
-      { offset: -1, item: "Rewe weekly groceries", cents: 3840, method: "card", kind: "own" },
-      { offset: -2, item: "Metro transit pass", cents: 1850, method: "card", kind: "own" },
-      { offset: -3, item: "Lunch falafel bowl", cents: 1150, method: "cash", kind: "own" },
-      { offset: -4, item: "Apotheke essentials", cents: 1490, method: "card", kind: "own" },
-      { offset: -5, item: "Farmers market produce", cents: 1900, method: "cash", kind: "own" },
-      { offset: -7, item: "Cloud storage renewal", cents: 999, method: "card", kind: "own" },
-      { offset: -9, item: "Dinner with friends", cents: 3240, method: "card", kind: "own" },
-      { offset: -11, item: "Hardware store hooks", cents: 875, method: "cash", kind: "own" },
-      { offset: -14, item: "Coffee beans (250g)", cents: 1450, method: "card", kind: "own" },
-      { offset: -18, item: "Bookshop paperback", cents: 1695, method: "card", kind: "own" },
+      { offset: 0, item: "Pour-over coffee", cents: 420, category: "food", method: "card", kind: "own", person: "" },
+      { offset: 0, item: "Bakery sourdough loaf", cents: 580, category: "groceries", method: "cash", kind: "own", person: "" },
+      { offset: 0, item: "Train ticket (split)", cents: 2400, category: "transit", method: "card", kind: "receive", person: "Alex" },
+      { offset: -1, item: "Shared pizza", cents: 1350, category: "food", method: "cash", kind: "give", person: "Alex" },
+      { offset: -1, item: "Rewe weekly groceries", cents: 3840, category: "groceries", method: "card", kind: "own", person: "" },
+      { offset: -2, item: "Metro transit pass", cents: 1850, category: "transit", method: "card", kind: "own", person: "" },
+      { offset: -3, item: "Lunch falafel bowl", cents: 1150, category: "food", method: "cash", kind: "own", person: "" },
+      { offset: -4, item: "Apotheke essentials", cents: 1490, category: "health", method: "card", kind: "own", person: "" },
+      { offset: -5, item: "Farmers market produce", cents: 1900, category: "groceries", method: "cash", kind: "own", person: "" },
+      { offset: -7, item: "Cloud storage renewal", cents: 999, category: "bills", method: "card", kind: "own", person: "" },
+      { offset: -9, item: "Dinner with friends", cents: 3240, category: "food", method: "card", kind: "own", person: "" },
+      { offset: -11, item: "Hardware store hooks", cents: 875, category: "shopping", method: "cash", kind: "own", person: "" },
+      { offset: -14, item: "Coffee beans (250g)", cents: 1450, category: "groceries", method: "card", kind: "own", person: "" },
+      { offset: -18, item: "Bookshop paperback", cents: 1695, category: "entertainment", method: "card", kind: "own", person: "" },
     ];
 
     state.undoSnapshot = {
@@ -2554,8 +3417,10 @@
       item: s.item,
       priceCents: s.cents,
       date: toLocalDateStr(addDays(today, s.offset)),
+      category: s.category,
       method: s.method,
       kind: s.kind,
+      person: s.person,
       settled: false,
       createdAt: Date.now() - idx * 1000,
     }));
@@ -2629,11 +3494,86 @@
 
     els.refreshFxBtn.addEventListener("click", () => fetchLiveFxRate(true));
     els.priceInput.addEventListener("input", updatePriceInrPreview);
+    els.itemInput.addEventListener("input", () => {
+      if (!state.categoryTouched) {
+        els.categorySelect.value = guessCategory(els.itemInput.value);
+      }
+    });
+    els.categorySelect.addEventListener("change", () => {
+      state.categoryTouched = true;
+    });
     els.dateInput.addEventListener("change", () => {
       updatePriceInrPreview();
       if (els.dateInput.value && parseLocalDate(els.dateInput.value)) {
         syncMissingFxRates([els.dateInput.value], false, false);
       }
+    });
+
+    function wireBudgetEditor({ btnEl, formEl, inputEl, clearBtnEl, settingKey }) {
+      btnEl.addEventListener("click", () => {
+        const willOpen = formEl.hidden;
+        formEl.hidden = !willOpen;
+        if (willOpen) {
+          const current = state.settings[settingKey];
+          inputEl.value = current > 0 ? String(Math.round(current / 100)) : "";
+          inputEl.focus();
+        }
+      });
+      formEl.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const val = Number(inputEl.value);
+        if (Number.isFinite(val) && val > 0) {
+          state.settings[settingKey] = Math.round(val * 100);
+          saveSettings();
+          formEl.hidden = true;
+          renderSummaries();
+        }
+      });
+      clearBtnEl.addEventListener("click", () => {
+        state.settings[settingKey] = 0;
+        saveSettings();
+        formEl.hidden = true;
+        renderSummaries();
+      });
+    }
+
+    wireBudgetEditor({
+      btnEl: els.weeklyBudgetBtn,
+      formEl: els.weeklyBudgetForm,
+      inputEl: els.weeklyBudgetInput,
+      clearBtnEl: els.weeklyBudgetClearBtn,
+      settingKey: "weeklyBudgetCents",
+    });
+    wireBudgetEditor({
+      btnEl: els.monthlyBudgetBtn,
+      formEl: els.monthlyBudgetForm,
+      inputEl: els.monthlyBudgetInput,
+      clearBtnEl: els.monthlyBudgetClearBtn,
+      settingKey: "monthlyBudgetCents",
+    });
+
+    els.recurringModalBtn.addEventListener("click", openRecurringModal);
+    els.closeRecurringModalBtn.addEventListener("click", closeRecurringModal);
+    els.recurringModal.addEventListener("click", (e) => {
+      if (e.target === els.recurringModal) closeRecurringModal();
+    });
+    els.recurringFreqSelect.addEventListener("change", toggleRecurringFrequencyFields);
+    els.recurringForm.addEventListener("submit", handleRecurringSubmit);
+    els.cancelRecurringEditBtn.addEventListener("click", resetRecurringForm);
+
+    if (els.installAppBtn) {
+      els.installAppBtn.addEventListener("click", async () => {
+        if (!state.deferredInstallPrompt) return;
+        state.deferredInstallPrompt.prompt();
+        await state.deferredInstallPrompt.userChoice.catch(() => {});
+        state.deferredInstallPrompt = null;
+        els.installAppBtn.hidden = true;
+      });
+    }
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+      if (els.installAppBtn) els.installAppBtn.hidden = false;
     });
 
     els.addShortcutBtn.addEventListener("click", () => openShortcutModal());
@@ -2725,6 +3665,36 @@
       });
     }
 
+    for (const tab of els.breakdownTabs) {
+      tab.addEventListener("click", () => {
+        const mode = tab.dataset.breakdownMode;
+        if (mode !== "time" && mode !== "category") return;
+        state.breakdownMode = mode;
+        for (const t of els.breakdownTabs) {
+          const active = t.dataset.breakdownMode === mode;
+          t.classList.toggle("is-active", active);
+          t.setAttribute("aria-selected", active ? "true" : "false");
+        }
+        renderAnalytics();
+      });
+    }
+
+    els.dayFilterPill.addEventListener("click", () => {
+      state.filters.day = "";
+      renderAnalytics();
+      renderLedger();
+    });
+
+    els.personFilterPill.addEventListener("click", () => {
+      state.filters.person = "";
+      renderLedger();
+    });
+
+    els.categoryFilterSelect.addEventListener("change", (e) => {
+      state.filters.category = e.target.value;
+      renderLedger();
+    });
+
     els.searchInput.addEventListener("input", (e) => {
       state.filters.search = e.target.value;
       renderLedger();
@@ -2806,6 +3776,7 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        if (!els.recurringModal.hidden) closeRecurringModal();
         if (!els.shortcutModal.hidden) closeShortcutModal();
         if (!els.storageModal.hidden) closeStorageModal();
         if (!els.backupDropdown.hidden) closeDropdown();
@@ -2814,6 +3785,20 @@
     });
 
     els.toastUndoBtn.addEventListener("click", handleUndo);
+  }
+
+  function registerServiceWorker() {
+    if (
+      typeof navigator !== "undefined" &&
+      "serviceWorker" in navigator &&
+      typeof window !== "undefined" &&
+      window.location &&
+      (window.location.protocol === "https:" ||
+        window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1")
+    ) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
   }
 
   /* -------------------- Init -------------------- */
@@ -2834,6 +3819,7 @@
     bindEvents();
     renderAll();
     hydrateFromIdb();
+    registerServiceWorker();
 
     // Fetch latest & historical ECB EUR -> INR rates if not manually overridden
     if (!state.settings.fxCustom) {

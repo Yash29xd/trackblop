@@ -9,7 +9,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="TrackBlop">
   <meta name="mobile-web-app-capable" content="yes">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f1b16'/%3E%3Ccircle cx='12' cy='16' r='5' fill='%230f766e'/%3E%3Crect x='19' y='11' width='5' height='10' rx='2.5' fill='%23fdfbf7'/%3E%3C/svg%3E">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -52,6 +54,21 @@
             </svg>
           </button>
         </div>
+
+        <button type="button" id="recurringModalBtn" class="btn btn-secondary btn-sm" title="Manage recurring bills and subscriptions">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 2l4 4-4 4"/>
+            <path d="M3 11v-1a4 4 0 0 1 4-4h14"/>
+            <path d="M7 22l-4-4 4-4"/>
+            <path d="M21 13v1a4 4 0 0 1-4 4H3"/>
+          </svg>
+          <span>Recurring</span>
+          <span class="badge-count mono" id="recurringCountPill" hidden>0</span>
+        </button>
+
+        <button type="button" id="installAppBtn" class="btn btn-secondary btn-sm" hidden title="Install TrackBlop on your device">
+          <span>Install</span>
+        </button>
 
         <button type="button" id="storageModalBtn" class="btn btn-secondary btn-sm storage-btn" title="View where your logs are saved and configure file or GitHub sync">
           <span class="status-dot" id="storageDot" aria-hidden="true"></span>
@@ -173,6 +190,20 @@
             >
           </div>
 
+          <div class="field field-category">
+            <label for="categorySelect" class="field-label">Category</label>
+            <select id="categorySelect" name="category" class="input input-select">
+              <option value="other">Other</option>
+              <option value="food">Food &amp; Coffee</option>
+              <option value="groceries">Groceries</option>
+              <option value="transit">Transit</option>
+              <option value="bills">Bills &amp; Utilities</option>
+              <option value="shopping">Shopping</option>
+              <option value="health">Health</option>
+              <option value="entertainment">Entertainment</option>
+            </select>
+          </div>
+
           <div class="field field-method">
             <span class="field-label" id="paymentMethodLabel">Payment method</span>
             <div class="segmented" role="radiogroup" aria-labelledby="paymentMethodLabel">
@@ -213,6 +244,21 @@
             <button type="submit" id="submitExpenseBtn" class="btn btn-primary">Log expense</button>
             <button type="button" id="cancelEditBtn" class="btn btn-secondary" hidden>Cancel</button>
           </div>
+
+          <div class="field field-person" id="personField" hidden>
+            <label for="personInput" class="field-label">Person (optional, for balance tracking)</label>
+            <input
+              type="text"
+              id="personInput"
+              name="person"
+              class="input"
+              placeholder="e.g. Alex, Sam"
+              maxlength="40"
+              list="personSuggestions"
+              autocomplete="off"
+            >
+            <datalist id="personSuggestions"></datalist>
+          </div>
         </form>
         <p id="kindHint" class="kind-hint" hidden></p>
         <p id="formError" class="form-error" role="alert" hidden></p>
@@ -244,6 +290,20 @@
             <span class="stat-delta" id="weeklyDeltaLabel">No prior week data</span>
             <span class="stat-count mono" id="weeklyCountLabel">0 items</span>
           </div>
+          <div class="budget-strip" id="weeklyBudgetStrip">
+            <div class="budget-head">
+              <span class="budget-note mono" id="weeklyBudgetNote">No weekly limit</span>
+              <button type="button" id="weeklyBudgetBtn" class="link-btn budget-edit-btn">Set limit</button>
+            </div>
+            <div class="budget-track" id="weeklyBudgetTrack" hidden>
+              <div class="budget-fill" id="weeklyBudgetFill"></div>
+            </div>
+            <form id="weeklyBudgetForm" class="budget-editor" hidden>
+              <input type="number" id="weeklyBudgetInput" class="input input-xs input-mono" placeholder="EUR limit" min="1" step="1" inputmode="decimal">
+              <button type="submit" class="btn btn-primary btn-xs">Save</button>
+              <button type="button" id="weeklyBudgetClearBtn" class="btn btn-secondary btn-xs">Clear</button>
+            </form>
+          </div>
         </article>
 
         <article class="card stat-card" id="monthlySummaryCard">
@@ -269,6 +329,20 @@
           <div class="stat-foot">
             <span class="stat-delta" id="monthlyDeltaLabel">No prior month data</span>
             <span class="stat-count mono" id="monthlyCountLabel">0 items</span>
+          </div>
+          <div class="budget-strip" id="monthlyBudgetStrip">
+            <div class="budget-head">
+              <span class="budget-note mono" id="monthlyBudgetNote">No monthly limit</span>
+              <button type="button" id="monthlyBudgetBtn" class="link-btn budget-edit-btn">Set limit</button>
+            </div>
+            <div class="budget-track" id="monthlyBudgetTrack" hidden>
+              <div class="budget-fill" id="monthlyBudgetFill"></div>
+            </div>
+            <form id="monthlyBudgetForm" class="budget-editor" hidden>
+              <input type="number" id="monthlyBudgetInput" class="input input-xs input-mono" placeholder="EUR limit" min="1" step="1" inputmode="decimal">
+              <button type="submit" class="btn btn-primary btn-xs">Save</button>
+              <button type="button" id="monthlyBudgetClearBtn" class="btn btn-secondary btn-xs">Clear</button>
+            </form>
           </div>
         </article>
 
@@ -336,6 +410,14 @@
             <span class="pending-count mono" id="pendingGiveCount">0 pending</span>
           </div>
         </article>
+
+        <article class="card person-balances-card" id="personBalancesCard" hidden>
+          <div class="person-balances-head">
+            <span class="stat-label">Net balances by person</span>
+            <span class="stat-period">Settle all pending items with a person in one click</span>
+          </div>
+          <div class="person-balances-list" id="personBalancesList"></div>
+        </article>
       </section>
 
       <!-- Analytics: 8-col Primary Chart + 4-col Period Breakdown -->
@@ -360,7 +442,7 @@
           <div class="chart-legend">
             <span class="legend-item"><span class="dot dot-card" aria-hidden="true"></span>Card</span>
             <span class="legend-item"><span class="dot dot-cash" aria-hidden="true"></span>Cash</span>
-            <span class="legend-hint">Hover or focus any bar for EUR &amp; INR totals</span>
+            <span class="legend-hint">Hover for totals · Click a bar to filter ledger by day</span>
           </div>
         </article>
 
@@ -369,6 +451,10 @@
             <div>
               <h2 class="section-title" id="breakdownHeading">Period summary</h2>
               <p class="panel-sub" id="breakdownSubheading">Daily average and bucket totals</p>
+            </div>
+            <div class="view-tabs" role="tablist" aria-label="Breakdown mode">
+              <button type="button" class="tab-btn breakdown-tab is-active" data-breakdown-mode="time" role="tab" aria-selected="true">Timeline</button>
+              <button type="button" class="tab-btn breakdown-tab" data-breakdown-mode="category" role="tab" aria-selected="false">Categories</button>
             </div>
           </div>
 
@@ -395,6 +481,9 @@
           <div class="ledger-title-group">
             <h2 class="section-title" id="ledgerHeading">Expenses</h2>
             <span class="ledger-count mono" id="ledgerCountBadge">0 entries</span>
+            <span class="ledger-total-pill mono" id="ledgerFilteredTotal">€0.00 · ≈ ₹0</span>
+            <button type="button" id="dayFilterPill" class="active-filter-pill mono" hidden title="Clear day filter"></button>
+            <button type="button" id="personFilterPill" class="active-filter-pill" hidden title="Clear person filter"></button>
           </div>
 
           <div class="ledger-controls">
@@ -403,7 +492,7 @@
                 <circle cx="11" cy="11" r="8"/>
                 <path d="m21 21-4.3-4.3"/>
               </svg>
-              <input type="search" id="searchInput" class="input input-sm input-search" placeholder="Search items" aria-label="Search expenses by item name">
+              <input type="search" id="searchInput" class="input input-sm input-search" placeholder="Search items or person" aria-label="Search expenses by item name or person">
             </div>
 
             <div class="filter-group" role="group" aria-label="Filter by payment method">
@@ -411,6 +500,19 @@
               <button type="button" class="pill-btn" data-method-filter="card">Card</button>
               <button type="button" class="pill-btn" data-method-filter="cash">Cash</button>
             </div>
+
+            <label class="sr-only" for="categoryFilterSelect">Filter by category</label>
+            <select id="categoryFilterSelect" class="control-select control-select-sm" title="Filter by category">
+              <option value="all">All categories</option>
+              <option value="food">Food &amp; Coffee</option>
+              <option value="groceries">Groceries</option>
+              <option value="transit">Transit</option>
+              <option value="bills">Bills &amp; Utilities</option>
+              <option value="shopping">Shopping</option>
+              <option value="health">Health</option>
+              <option value="entertainment">Entertainment</option>
+              <option value="other">Other</option>
+            </select>
 
             <label class="sr-only" for="kindFilterSelect">Filter by status</label>
             <select id="kindFilterSelect" class="control-select control-select-sm" title="Filter by settlement status">
@@ -583,6 +685,20 @@
         </div>
 
         <div class="field">
+          <label for="shortcutCategorySelect" class="field-label">Category</label>
+          <select id="shortcutCategorySelect" class="input input-select">
+            <option value="other">Other</option>
+            <option value="food">Food &amp; Coffee</option>
+            <option value="groceries">Groceries</option>
+            <option value="transit">Transit</option>
+            <option value="bills">Bills &amp; Utilities</option>
+            <option value="shopping">Shopping</option>
+            <option value="health">Health</option>
+            <option value="entertainment">Entertainment</option>
+          </select>
+        </div>
+
+        <div class="field">
           <span class="field-label" id="shortcutMethodLabel">Payment method</span>
           <div class="segmented" role="radiogroup" aria-labelledby="shortcutMethodLabel">
             <button type="button" class="segmented-btn is-active" data-shortcut-method="card" aria-checked="true" role="radio">
@@ -618,6 +734,19 @@
           </div>
         </div>
 
+        <div class="field" id="shortcutPersonField" hidden>
+          <label for="shortcutPersonInput" class="field-label">Person (optional)</label>
+          <input
+            type="text"
+            id="shortcutPersonInput"
+            class="input"
+            placeholder="e.g. Alex, Sam"
+            maxlength="40"
+            list="personSuggestions"
+            autocomplete="off"
+          >
+        </div>
+
         <p id="shortcutFormError" class="form-error" role="alert" hidden></p>
 
         <div class="shortcut-modal-actions">
@@ -628,6 +757,91 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Recurring Expenses Modal -->
+  <div id="recurringModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="recurringModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="recurringModalTitle" class="section-title">Recurring bills &amp; subscriptions</h2>
+          <p class="panel-sub">Automatically logged on their scheduled day when you open TrackBlop.</p>
+        </div>
+        <button type="button" id="closeRecurringModalBtn" class="btn btn-icon" aria-label="Close recurring bills">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="recurringForm" class="recurring-form" novalidate>
+        <input type="hidden" id="recurringEditId" value="">
+        <div class="recurring-grid">
+          <div class="field">
+            <label for="recurringItemInput" class="field-label">Item name</label>
+            <input type="text" id="recurringItemInput" class="input input-sm" placeholder="Rent, Phone plan, Gym" maxlength="80" required>
+          </div>
+          <div class="field">
+            <label for="recurringPriceInput" class="field-label">Price (EUR)</label>
+            <div class="price-input-wrap">
+              <span class="price-symbol" aria-hidden="true">€</span>
+              <input type="number" id="recurringPriceInput" class="input input-sm input-mono input-price" placeholder="0.00" step="0.01" min="0.01" inputmode="decimal" required>
+            </div>
+          </div>
+          <div class="field">
+            <label for="recurringCategorySelect" class="field-label">Category</label>
+            <select id="recurringCategorySelect" class="input input-sm input-select">
+              <option value="bills">Bills &amp; Utilities</option>
+              <option value="transit">Transit</option>
+              <option value="food">Food &amp; Coffee</option>
+              <option value="groceries">Groceries</option>
+              <option value="shopping">Shopping</option>
+              <option value="health">Health</option>
+              <option value="entertainment">Entertainment</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="recurringMethodSelect" class="field-label">Method</label>
+            <select id="recurringMethodSelect" class="input input-sm input-select">
+              <option value="card">Card</option>
+              <option value="cash">Cash</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="recurringFreqSelect" class="field-label">Frequency</label>
+            <select id="recurringFreqSelect" class="input input-sm input-select">
+              <option value="monthly">Monthly</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </div>
+          <div class="field" id="recurringDayMonthField">
+            <label for="recurringDayMonthInput" class="field-label">Day of month (1–31)</label>
+            <input type="number" id="recurringDayMonthInput" class="input input-sm input-mono" min="1" max="31" value="1">
+          </div>
+          <div class="field" id="recurringDayWeekField" hidden>
+            <label for="recurringDayWeekSelect" class="field-label">Day of week</label>
+            <select id="recurringDayWeekSelect" class="input input-sm input-select">
+              <option value="1">Monday</option>
+              <option value="2">Tuesday</option>
+              <option value="3">Wednesday</option>
+              <option value="4">Thursday</option>
+              <option value="5">Friday</option>
+              <option value="6">Saturday</option>
+              <option value="0">Sunday</option>
+            </select>
+          </div>
+        </div>
+        <p id="recurringFormError" class="form-error" role="alert" hidden></p>
+        <div class="recurring-form-actions">
+          <button type="submit" id="saveRecurringBtn" class="btn btn-primary btn-sm">Add recurring</button>
+          <button type="button" id="cancelRecurringEditBtn" class="btn btn-secondary btn-sm" hidden>Cancel</button>
+        </div>
+      </form>
+
+      <div class="recurring-list-wrap">
+        <p class="recurring-empty" id="recurringEmpty">No recurring bills added yet.</p>
+        <ul class="recurring-list" id="recurringList"></ul>
+      </div>
     </div>
   </div>
 
