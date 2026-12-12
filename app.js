@@ -4,6 +4,8 @@
   const STORAGE_KEYS = {
     expenses: "trackblop.expenses.v1",
     settings: "trackblop.settings.v1",
+    shortcuts: "trackblop.shortcuts.v1",
+    fxHistory: "trackblop.fxHistory.v1",
   };
 
   const IDB_NAME = "trackblop_db";
@@ -12,6 +14,12 @@
 
   const state = {
     expenses: [],
+    shortcuts: [],
+    fxHistory: {
+      businessRates: {},
+      resolvedDates: {},
+      latestDate: null,
+    },
     settings: {
       theme: "light",
       eurToInr: 100.0,
@@ -34,6 +42,11 @@
       sort: "date-desc",
     },
     editingId: null,
+    isEditingShortcuts: false,
+    shortcutModalMethod: "card",
+    shortcutModalKind: "own",
+    fxFetchPromise: null,
+    fxFailedDates: new Set(),
     undoSnapshot: null,
     toastTimer: null,
     fileHandle: null,
@@ -42,6 +55,7 @@
 
   const els = {
     todayLabel: document.getElementById("todayLabel"),
+    fxPill: document.getElementById("fxPill"),
     fxRateInput: document.getElementById("fxRateInput"),
     refreshFxBtn: document.getElementById("refreshFxBtn"),
     storageModalBtn: document.getElementById("storageModalBtn"),
@@ -56,6 +70,25 @@
     importJsonInput: document.getElementById("importJsonInput"),
     loadSampleBtn: document.getElementById("loadSampleBtn"),
     clearAllBtn: document.getElementById("clearAllBtn"),
+
+    shortcutsHint: document.getElementById("shortcutsHint"),
+    shortcutsList: document.getElementById("shortcutsList"),
+    manageShortcutsBtn: document.getElementById("manageShortcutsBtn"),
+    addShortcutBtn: document.getElementById("addShortcutBtn"),
+
+    shortcutModal: document.getElementById("shortcutModal"),
+    shortcutModalTitle: document.getElementById("shortcutModalTitle"),
+    closeShortcutModalBtn: document.getElementById("closeShortcutModalBtn"),
+    shortcutForm: document.getElementById("shortcutForm"),
+    shortcutEditId: document.getElementById("shortcutEditId"),
+    shortcutItemInput: document.getElementById("shortcutItemInput"),
+    shortcutPriceInput: document.getElementById("shortcutPriceInput"),
+    shortcutMethodButtons: Array.from(document.querySelectorAll("[data-shortcut-method]")),
+    shortcutKindButtons: Array.from(document.querySelectorAll("[data-shortcut-kind]")),
+    shortcutFormError: document.getElementById("shortcutFormError"),
+    deleteShortcutBtn: document.getElementById("deleteShortcutBtn"),
+    cancelShortcutBtn: document.getElementById("cancelShortcutBtn"),
+    saveShortcutBtn: document.getElementById("saveShortcutBtn"),
 
     expenseForm: document.getElementById("expenseForm"),
     editingId: document.getElementById("editingId"),
@@ -241,13 +274,46 @@
     }
   }
 
-  function eurCentsToInr(cents) {
-    const rate = state.settings.eurToInr > 0 ? state.settings.eurToInr : 100;
+  function getRateInfoForDate(dateStr) {
+    const fallbackRate = state.settings.eurToInr > 0 ? state.settings.eurToInr : 100;
+    if (state.settings.fxCustom) {
+      return { rate: fallbackRate, rateDate: null, isCustom: true };
+    }
+
+    if (dateStr) {
+      const resolved = state.fxHistory.resolvedDates[dateStr];
+      if (resolved && Number.isFinite(resolved.rate) && resolved.rate > 0) {
+        return { rate: resolved.rate, rateDate: resolved.rateDate || dateStr, isCustom: false };
+      }
+
+      const bDate = findNearestBusinessDate(dateStr);
+      if (bDate) {
+        return { rate: state.fxHistory.businessRates[bDate], rateDate: bDate, isCustom: false };
+      }
+    }
+
+    return { rate: fallbackRate, rateDate: state.fxHistory.latestDate || null, isCustom: false };
+  }
+
+  function findNearestBusinessDate(dateStr) {
+    const keys = Object.keys(state.fxHistory.businessRates).sort();
+    let match = null;
+    for (let i = keys.length - 1; i >= 0; i--) {
+      if (keys[i] <= dateStr) {
+        match = keys[i];
+        break;
+      }
+    }
+    return match;
+  }
+
+  function eurCentsToInr(cents, dateStr = null) {
+    const { rate } = getRateInfoForDate(dateStr);
     return (cents / 100) * rate;
   }
 
-  function formatInr(eurCents, withApprox = true) {
-    const inr = eurCentsToInr(eurCents);
+  function formatInrAmount(inrAmount, withApprox = true) {
+    const inr = Number.isFinite(inrAmount) ? inrAmount : 0;
     const decimals = inr > 0 && inr < 10 ? 2 : 0;
     let formatted;
     try {
@@ -261,6 +327,24 @@
       formatted = `₹${inr.toFixed(decimals)}`;
     }
     return withApprox ? `≈ ${formatted}` : formatted;
+  }
+
+  function formatInrForDate(eurCents, dateStr, withApprox = true) {
+    return formatInrAmount(eurCentsToInr(eurCents, dateStr), withApprox);
+  }
+
+  function formatRateTooltip(dateStr) {
+    const info = getRateInfoForDate(dateStr);
+    if (info.isCustom) {
+      return `Custom fixed rate: 1 € = ₹${info.rate.toFixed(2)}`;
+    }
+    if (info.rateDate) {
+      if (info.rateDate === dateStr) {
+        return `ECB rate on ${formatFullDate(dateStr)}: 1 € = ₹${info.rate.toFixed(2)}`;
+      }
+      return `ECB rate for ${formatFullDate(dateStr)} (from ${formatFullDate(info.rateDate)}): 1 € = ₹${info.rate.toFixed(2)}`;
+    }
+    return `Current rate: 1 € = ₹${info.rate.toFixed(2)}`;
   }
 
   function formatAxisEur(cents) {
@@ -281,45 +365,183 @@
     return `exp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   }
 
-  /* -------------------- FX Rate (EUR -> INR) -------------------- */
+  /* -------------------- FX Rate (EUR -> INR, Historical per Date) -------------------- */
 
   function applyFxUI() {
     els.fxRateInput.value = Number(state.settings.eurToInr || 100).toFixed(2);
+    els.fxPill.classList.toggle("is-custom", Boolean(state.settings.fxCustom));
     updatePriceInrPreview();
   }
 
   function updatePriceInrPreview() {
     const raw = parseFloat(els.priceInput.value);
     const cents = Number.isFinite(raw) && raw > 0 ? Math.round(raw * 100) : 0;
-    els.priceInrPreview.textContent = formatInr(cents, true);
+    const dateStr = els.dateInput.value || toLocalDateStr(new Date());
+    const info = getRateInfoForDate(dateStr);
+    els.priceInrPreview.textContent = `${formatInrForDate(cents, dateStr, true)} (@${info.rate.toFixed(2)})`;
+    els.priceInrPreview.title = formatRateTooltip(dateStr);
   }
 
-  async function fetchLiveFxRate(showFeedback = false) {
-    els.refreshFxBtn.classList.add("is-spinning");
+  function isFxStale(maxAgeMs) {
+    if (!state.settings.fxUpdatedAt) return true;
+    const ts = new Date(state.settings.fxUpdatedAt).getTime();
+    return !Number.isFinite(ts) || Date.now() - ts > maxAgeMs;
+  }
+
+  function needsFxFetchForDate(dateStr, forceRefresh = false) {
+    if (!dateStr || !parseLocalDate(dateStr)) return false;
+    if (state.fxFailedDates.has(dateStr) && !forceRefresh) return false;
+    if (forceRefresh) return true;
+
+    const resolved = state.fxHistory.resolvedDates[dateStr];
+    if (!resolved || !Number.isFinite(resolved.rate) || resolved.rate <= 0) return true;
+
+    if (state.fxHistory.latestDate && dateStr > state.fxHistory.latestDate) {
+      return isFxStale(6 * 60 * 60 * 1000);
+    }
+
+    if (resolved.rateDate && resolved.rateDate < dateStr) {
+      const today = new Date();
+      const todayMidnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const d = parseLocalDate(dateStr);
+      const diffDays = (todayMidnight - d) / 86400000;
+      if (diffDays <= 3) {
+        return isFxStale(6 * 60 * 60 * 1000);
+      }
+    }
+
+    return false;
+  }
+
+  function saveFxHistory() {
     try {
-      const res = await fetch("https://api.frankfurter.dev/v1/latest?base=EUR&symbols=INR");
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const rate = data && data.rates && Number(data.rates.INR);
-      if (!Number.isFinite(rate) || rate <= 0) {
+      localStorage.setItem(STORAGE_KEYS.fxHistory, JSON.stringify(state.fxHistory));
+    } catch {
+      // Ignore quota errors on FX cache
+    }
+    idbSet(STORAGE_KEYS.fxHistory, state.fxHistory);
+  }
+
+  async function syncMissingFxRates(extraDates = [], forceRefresh = false, showFeedback = false) {
+    if (state.settings.fxCustom && !forceRefresh) return;
+    if (forceRefresh) {
+      state.fxFailedDates.clear();
+    }
+
+    const todayStr = toLocalDateStr(new Date());
+    const dateSet = new Set([todayStr]);
+    if (els.dateInput.value && parseLocalDate(els.dateInput.value)) {
+      dateSet.add(els.dateInput.value);
+    }
+    for (const exp of state.expenses) {
+      if (exp.date && parseLocalDate(exp.date)) dateSet.add(exp.date);
+    }
+    for (const d of extraDates) {
+      if (d && parseLocalDate(d)) dateSet.add(d);
+    }
+
+    const allDates = Array.from(dateSet);
+    const neededDates = allDates.filter((d) => needsFxFetchForDate(d, forceRefresh));
+    const needLatest = forceRefresh || !state.fxHistory.latestDate || isFxStale(12 * 60 * 60 * 1000);
+
+    if (neededDates.length === 0 && !needLatest) return;
+
+    if (state.fxFetchPromise) {
+      await state.fxFetchPromise;
+      const stillNeeded = allDates.some((d) => needsFxFetchForDate(d, false));
+      if (!stillNeeded && !forceRefresh) return;
+    }
+
+    els.refreshFxBtn.classList.add("is-spinning");
+
+    const run = async () => {
+      const latestRes = await fetch("https://api.frankfurter.dev/v1/latest?base=EUR&symbols=INR");
+      if (!latestRes.ok) throw new Error(`HTTP ${latestRes.status}`);
+      const latestData = await latestRes.json();
+      const latestRate = latestData && latestData.rates && Number(latestData.rates.INR);
+      const latestDate = latestData && typeof latestData.date === "string" ? latestData.date : todayStr;
+      if (!Number.isFinite(latestRate) || latestRate <= 0) {
         throw new Error("Invalid FX rate payload");
       }
-      state.settings.eurToInr = Math.round(rate * 100) / 100;
+
+      state.fxHistory.latestDate = latestDate;
+      state.fxHistory.businessRates[latestDate] = latestRate;
+      state.settings.eurToInr = Math.round(latestRate * 100) / 100;
       state.settings.fxCustom = false;
       state.settings.fxUpdatedAt = new Date().toISOString();
+
+      const historicalNeeded = neededDates.filter((d) => d < latestDate);
+      if (historicalNeeded.length > 0) {
+        historicalNeeded.sort();
+        const minDate = historicalNeeded[0];
+        const maxDate = historicalNeeded[historicalNeeded.length - 1];
+        const minParsed = parseLocalDate(minDate);
+        const startCandidate = toLocalDateStr(addDays(minParsed, -7));
+        const startDate = startCandidate < "1999-01-04" ? "1999-01-04" : startCandidate;
+        const endDate = maxDate < "1999-01-04" ? "1999-01-04" : maxDate;
+
+        try {
+          const histRes = await fetch(
+            `https://api.frankfurter.dev/v1/${startDate}..${endDate}?base=EUR&symbols=INR`
+          );
+          if (histRes.ok) {
+            const histData = await histRes.json();
+            if (histData && histData.rates && typeof histData.rates === "object") {
+              for (const [bDate, rateObj] of Object.entries(histData.rates)) {
+                const r = rateObj && Number(rateObj.INR);
+                if (Number.isFinite(r) && r > 0) {
+                  state.fxHistory.businessRates[bDate] = r;
+                }
+              }
+            }
+          }
+        } catch {
+          // Keep latest rate and any previously cached business rates if range request fails
+        }
+      }
+
+      for (const d of allDates) {
+        if (d >= latestDate) {
+          state.fxHistory.resolvedDates[d] = { rate: latestRate, rateDate: latestDate };
+        } else {
+          const bDate = findNearestBusinessDate(d);
+          if (bDate) {
+            state.fxHistory.resolvedDates[d] = {
+              rate: state.fxHistory.businessRates[bDate],
+              rateDate: bDate,
+            };
+          } else {
+            state.fxFailedDates.add(d);
+          }
+        }
+      }
+
+      saveFxHistory();
       saveSettings();
       applyFxUI();
       renderAll();
+
       if (showFeedback) {
-        showToast(`Updated rate: 1 € = ₹${state.settings.eurToInr.toFixed(2)}`, false);
+        showToast(`Updated ECB rates (latest: 1 € = ₹${state.settings.eurToInr.toFixed(2)})`, false);
       }
-    } catch {
-      if (showFeedback) {
-        showToast("Could not fetch live rate; keeping current EUR/INR rate.", false);
-      }
-    } finally {
-      els.refreshFxBtn.classList.remove("is-spinning");
-    }
+    };
+
+    state.fxFetchPromise = run()
+      .catch(() => {
+        if (showFeedback) {
+          showToast("Could not fetch live rates; keeping current EUR/INR rate.", false);
+        }
+      })
+      .finally(() => {
+        state.fxFetchPromise = null;
+        els.refreshFxBtn.classList.remove("is-spinning");
+      });
+
+    await state.fxFetchPromise;
+  }
+
+  async function fetchLiveFxRate(showFeedback = false) {
+    await syncMissingFxRates([], true, showFeedback);
   }
 
   /* -------------------- IndexedDB + LocalStorage + File/Gist Persistence -------------------- */
@@ -399,6 +621,49 @@
     );
   }
 
+  function isValidShortcutRecord(rec) {
+    return (
+      rec &&
+      typeof rec === "object" &&
+      typeof rec.id === "string" &&
+      typeof rec.item === "string" &&
+      rec.item.trim().length > 0 &&
+      Number.isInteger(rec.priceCents) &&
+      rec.priceCents > 0 &&
+      (rec.method === "card" || rec.method === "cash")
+    );
+  }
+
+  function normalizeFxHistory(raw) {
+    const out = { businessRates: {}, resolvedDates: {}, latestDate: null };
+    if (!raw || typeof raw !== "object") return out;
+    if (typeof raw.latestDate === "string" && parseLocalDate(raw.latestDate)) {
+      out.latestDate = raw.latestDate;
+    }
+    if (raw.businessRates && typeof raw.businessRates === "object") {
+      for (const [k, v] of Object.entries(raw.businessRates)) {
+        const num = Number(v);
+        if (parseLocalDate(k) && Number.isFinite(num) && num > 0) {
+          out.businessRates[k] = num;
+        }
+      }
+    }
+    if (raw.resolvedDates && typeof raw.resolvedDates === "object") {
+      for (const [k, v] of Object.entries(raw.resolvedDates)) {
+        if (parseLocalDate(k) && v && typeof v === "object") {
+          const num = Number(v.rate);
+          if (Number.isFinite(num) && num > 0) {
+            out.resolvedDates[k] = {
+              rate: num,
+              rateDate: typeof v.rateDate === "string" ? v.rateDate : null,
+            };
+          }
+        }
+      }
+    }
+    return out;
+  }
+
   function loadLocalStorageSync() {
     try {
       const rawSettings = localStorage.getItem(STORAGE_KEYS.settings);
@@ -428,6 +693,19 @@
           state.expenses = parsed.filter(isValidExpenseRecord);
         }
       }
+
+      const rawShortcuts = localStorage.getItem(STORAGE_KEYS.shortcuts);
+      if (rawShortcuts) {
+        const parsed = JSON.parse(rawShortcuts);
+        if (Array.isArray(parsed)) {
+          state.shortcuts = parsed.filter(isValidShortcutRecord);
+        }
+      }
+
+      const rawFx = localStorage.getItem(STORAGE_KEYS.fxHistory);
+      if (rawFx) {
+        state.fxHistory = normalizeFxHistory(JSON.parse(rawFx));
+      }
     } catch {
       state.expenses = [];
     }
@@ -439,6 +717,8 @@
       navigator.storage.persist().catch(() => {});
     }
 
+    let hydrated = false;
+
     // Recover from IndexedDB if localStorage was empty
     if (state.expenses.length === 0) {
       const idbExpenses = await idbGet(STORAGE_KEYS.expenses);
@@ -449,8 +729,39 @@
         } catch {
           // Ignore
         }
-        renderAll();
+        hydrated = true;
       }
+    }
+
+    if (state.shortcuts.length === 0) {
+      const idbShortcuts = await idbGet(STORAGE_KEYS.shortcuts);
+      if (Array.isArray(idbShortcuts) && idbShortcuts.length > 0) {
+        state.shortcuts = idbShortcuts.filter(isValidShortcutRecord);
+        try {
+          localStorage.setItem(STORAGE_KEYS.shortcuts, JSON.stringify(state.shortcuts));
+        } catch {
+          // Ignore
+        }
+        renderShortcuts();
+      }
+    }
+
+    if (Object.keys(state.fxHistory.businessRates).length === 0) {
+      const idbFx = await idbGet(STORAGE_KEYS.fxHistory);
+      if (idbFx && typeof idbFx === "object") {
+        state.fxHistory = normalizeFxHistory(idbFx);
+        try {
+          localStorage.setItem(STORAGE_KEYS.fxHistory, JSON.stringify(state.fxHistory));
+        } catch {
+          // Ignore
+        }
+        hydrated = true;
+      }
+    }
+
+    if (hydrated) {
+      applyFxUI();
+      renderAll();
     }
 
     // Restore linked FileSystemFileHandle if previously authorized
@@ -463,18 +774,21 @@
 
     // If GitHub Gist sync is configured, pull latest on startup
     if (state.settings.gistToken && state.settings.gistId) {
-      syncGistPull(true);
+      await syncGistPull(true);
     }
+
+    syncMissingFxRates([], false, false);
   }
 
   function buildBackupPayload() {
     return {
       app: "TrackBlop",
-      version: 2,
+      version: 3,
       currency: "EUR",
       eurToInr: state.settings.eurToInr,
       exportedAt: new Date().toISOString(),
       expenses: state.expenses,
+      shortcuts: state.shortcuts,
     };
   }
 
@@ -488,6 +802,17 @@
     writeToLinkedFile();
     scheduleGistPush();
     updateStorageUI();
+  }
+
+  function saveShortcuts() {
+    try {
+      localStorage.setItem(STORAGE_KEYS.shortcuts, JSON.stringify(state.shortcuts));
+    } catch {
+      // Ignore
+    }
+    idbSet(STORAGE_KEYS.shortcuts, state.shortcuts);
+    writeToLinkedFile();
+    scheduleGistPush();
   }
 
   function saveSettings() {
@@ -552,12 +877,22 @@
         throw new Error("Invalid file format");
       }
       const valid = list.filter(isValidExpenseRecord);
-      state.undoSnapshot = [...state.expenses];
+      state.undoSnapshot = {
+        type: "expenses",
+        expenses: [...state.expenses],
+        shortcuts: [...state.shortcuts],
+      };
       state.expenses = valid;
+      if (parsed && Array.isArray(parsed.shortcuts)) {
+        state.shortcuts = parsed.shortcuts.filter(isValidShortcutRecord);
+        saveShortcuts();
+        renderShortcuts();
+      }
       state.fileHandle = handle;
       await idbSet("fileHandle", handle);
       saveExpenses();
       renderAll();
+      syncMissingFxRates([], false, false);
       updateStorageUI();
       showToast(`Loaded ${valid.length} entries from ${handle.name}.`, true);
     } catch (err) {
@@ -596,13 +931,13 @@
 
   /* -------------------- Private GitHub Gist Sync -------------------- */
 
-  function mergeExpenses(localList, remoteList) {
+  function mergeById(localList, remoteList, validator) {
     const map = new Map();
     for (const item of remoteList) {
-      if (isValidExpenseRecord(item)) map.set(item.id, item);
+      if (validator(item)) map.set(item.id, item);
     }
     for (const item of localList) {
-      if (isValidExpenseRecord(item)) map.set(item.id, item);
+      if (validator(item)) map.set(item.id, item);
     }
     return Array.from(map.values());
   }
@@ -693,7 +1028,7 @@
         if (Array.isArray(list)) {
           const validRemote = list.filter(isValidExpenseRecord);
           state.expenses = mergeWithLocal
-            ? mergeExpenses(state.expenses, validRemote)
+            ? mergeById(state.expenses, validRemote, isValidExpenseRecord)
             : validRemote;
           try {
             localStorage.setItem(STORAGE_KEYS.expenses, JSON.stringify(state.expenses));
@@ -701,7 +1036,21 @@
             // Ignore
           }
           idbSet(STORAGE_KEYS.expenses, state.expenses);
+          if (parsed && Array.isArray(parsed.shortcuts)) {
+            const validShortcuts = parsed.shortcuts.filter(isValidShortcutRecord);
+            state.shortcuts = mergeWithLocal
+              ? mergeById(state.shortcuts, validShortcuts, isValidShortcutRecord)
+              : validShortcuts;
+            try {
+              localStorage.setItem(STORAGE_KEYS.shortcuts, JSON.stringify(state.shortcuts));
+            } catch {
+              // Ignore
+            }
+            idbSet(STORAGE_KEYS.shortcuts, state.shortcuts);
+            renderShortcuts();
+          }
           renderAll();
+          syncMissingFxRates([], false, false);
         }
       }
       state.settings.gistLastSync = new Date().toISOString();
@@ -857,15 +1206,22 @@
     let total = 0;
     let card = 0;
     let cash = 0;
+    let totalInr = 0;
+    let cardInr = 0;
+    let cashInr = 0;
     for (const exp of list) {
+      const inr = eurCentsToInr(exp.priceCents, exp.date);
       total += exp.priceCents;
+      totalInr += inr;
       if (exp.method === "card") {
         card += exp.priceCents;
+        cardInr += inr;
       } else {
         cash += exp.priceCents;
+        cashInr += inr;
       }
     }
-    return { total, card, cash, count: list.length };
+    return { total, card, cash, totalInr, cardInr, cashInr, count: list.length };
   }
 
   function computeDeltaText(currentTotal, prevTotal, periodNoun) {
@@ -932,7 +1288,7 @@
 
     els.weeklyRangeLabel.textContent = `${formatShortDate(week.start)} – ${formatShortDate(week.end)}`;
     els.weeklyTotalValue.textContent = formatEur(weekStats.total);
-    els.weeklyInrValue.textContent = formatInr(weekStats.total, true);
+    els.weeklyInrValue.textContent = formatInrAmount(weekStats.totalInr, true);
     els.weeklyCountLabel.textContent = `${weekStats.count} ${weekStats.count === 1 ? "item" : "items"}`;
     els.weeklyDeltaLabel.textContent = weekDelta.text;
     els.weeklyDeltaLabel.className = `stat-delta ${weekDelta.cls}`.trim();
@@ -953,7 +1309,7 @@
 
     els.monthlyRangeLabel.textContent = formatMonthLabel(month.start);
     els.monthlyTotalValue.textContent = formatEur(monthStats.total);
-    els.monthlyInrValue.textContent = formatInr(monthStats.total, true);
+    els.monthlyInrValue.textContent = formatInrAmount(monthStats.totalInr, true);
     els.monthlyCountLabel.textContent = `${monthStats.count} ${monthStats.count === 1 ? "item" : "items"}`;
     els.monthlyDeltaLabel.textContent = monthDelta.text;
     els.monthlyDeltaLabel.className = `stat-delta ${monthDelta.cls}`.trim();
@@ -965,9 +1321,9 @@
         : formatMonthLabel(month.start);
 
     els.splitCardValue.textContent = formatEur(activeStats.card);
-    els.splitCardInr.textContent = formatInr(activeStats.card, true);
+    els.splitCardInr.textContent = formatInrAmount(activeStats.cardInr, true);
     els.splitCashValue.textContent = formatEur(activeStats.cash);
-    els.splitCashInr.textContent = formatInr(activeStats.cash, true);
+    els.splitCashInr.textContent = formatInrAmount(activeStats.cashInr, true);
 
     if (activeStats.total === 0) {
       els.splitPercentLabel.textContent = "No spend";
@@ -995,12 +1351,12 @@
     const giveStats = sumExpenses(givePending);
 
     els.pendingReceiveValue.textContent = formatEur(receiveStats.total);
-    els.pendingReceiveInr.textContent = formatInr(receiveStats.total, true);
+    els.pendingReceiveInr.textContent = formatInrAmount(receiveStats.totalInr, true);
     els.pendingReceiveCount.textContent = `${receiveStats.count} pending`;
     els.filterReceiveBtn.textContent = state.filters.kind === "receive" ? "Show all" : "View";
 
     els.pendingGiveValue.textContent = formatEur(giveStats.total);
-    els.pendingGiveInr.textContent = formatInr(giveStats.total, true);
+    els.pendingGiveInr.textContent = formatInrAmount(giveStats.totalInr, true);
     els.pendingGiveCount.textContent = `${giveStats.count} pending`;
     els.filterGiveBtn.textContent = state.filters.kind === "give" ? "Show all" : "View";
   }
@@ -1149,7 +1505,7 @@
       group.setAttribute("tabindex", "0");
       group.setAttribute(
         "aria-label",
-        `${bar.fullLabel}: ${formatEur(bar.total)} (${formatInr(bar.total, false)}, ${bar.count} items)`
+        `${bar.fullLabel}: ${formatEur(bar.total)} (${formatInrAmount(bar.totalInr, false)}, ${bar.count} items)`
       );
 
       const bg = document.createElementNS(ns, "rect");
@@ -1248,9 +1604,9 @@
     tip.appendChild(title);
 
     const rows = [
-      ["Total", `${formatEur(bar.total)} (${formatInr(bar.total, false)})`],
-      ["Card", `${formatEur(bar.card)} (${formatInr(bar.card, false)})`],
-      ["Cash", `${formatEur(bar.cash)} (${formatInr(bar.cash, false)})`],
+      ["Total", `${formatEur(bar.total)} (${formatInrAmount(bar.totalInr, false)})`],
+      ["Card", `${formatEur(bar.card)} (${formatInrAmount(bar.cardInr, false)})`],
+      ["Cash", `${formatEur(bar.cash)} (${formatInrAmount(bar.cashInr, false)})`],
       ["Items", String(bar.count)],
     ];
 
@@ -1283,8 +1639,9 @@
   function renderBreakdownList(bars, expenses, daysElapsed, isWeekly) {
     const stats = sumExpenses(expenses);
     const avgCents = daysElapsed > 0 ? Math.round(stats.total / daysElapsed) : 0;
+    const avgInr = daysElapsed > 0 ? stats.totalInr / daysElapsed : 0;
     els.dailyAvgValue.textContent = formatEur(avgCents);
-    els.dailyAvgInr.textContent = formatInr(avgCents, true);
+    els.dailyAvgInr.textContent = formatInrAmount(avgInr, true);
 
     if (expenses.length === 0) {
       els.largestEntryValue.textContent = "—";
@@ -1293,9 +1650,10 @@
       const largest = expenses.reduce((best, cur) =>
         cur.priceCents > best.priceCents ? cur : best
       );
+      const largestInrFormatted = formatInrForDate(largest.priceCents, largest.date, false);
       els.largestEntryValue.textContent = `${formatEur(largest.priceCents)} · ${largest.item}`;
-      els.largestEntryValue.title = `${largest.item} (${formatEur(largest.priceCents)} / ${formatInr(largest.priceCents, false)})`;
-      els.largestEntryInr.textContent = formatInr(largest.priceCents, true);
+      els.largestEntryValue.title = `${largest.item} (${formatEur(largest.priceCents)} / ${largestInrFormatted})`;
+      els.largestEntryInr.textContent = formatInrForDate(largest.priceCents, largest.date, true);
     }
 
     els.breakdownList.textContent = "";
@@ -1305,6 +1663,7 @@
       rows = bars.map((b) => ({
         name: `${b.shortLabel} ${b.subLabel}`,
         total: b.total,
+        totalInr: b.totalInr,
         isCurrent: b.isToday,
       }));
     } else {
@@ -1313,11 +1672,13 @@
         const endDay = Math.min(startDay + 6, month.daysInMonth);
         const bucketBars = bars.slice(startDay - 1, endDay);
         const bucketTotal = bucketBars.reduce((acc, b) => acc + b.total, 0);
+        const bucketTotalInr = bucketBars.reduce((acc, b) => acc + b.totalInr, 0);
         const hasToday = bucketBars.some((b) => b.isToday);
         const monthShort = month.start.toLocaleDateString("en-US", { month: "short" });
         rows.push({
           name: `${monthShort} ${startDay}–${endDay}`,
           total: bucketTotal,
+          totalInr: bucketTotalInr,
           isCurrent: hasToday,
         });
       }
@@ -1342,7 +1703,7 @@
 
       const inrSpan = document.createElement("span");
       inrSpan.className = "breakdown-row-inr mono";
-      inrSpan.textContent = formatInr(r.total, false);
+      inrSpan.textContent = formatInrAmount(r.totalInr, false);
       valWrap.appendChild(inrSpan);
 
       top.append(nameEl, valWrap);
@@ -1499,7 +1860,8 @@
       eurSpan.textContent = formatEur(exp.priceCents);
       const inrSpan = document.createElement("span");
       inrSpan.className = "cell-price-inr";
-      inrSpan.textContent = formatInr(exp.priceCents, true);
+      inrSpan.textContent = formatInrForDate(exp.priceCents, exp.date, true);
+      inrSpan.title = formatRateTooltip(exp.date);
       tdPrice.append(eurSpan, inrSpan);
 
       const tdActions = document.createElement("td");
@@ -1552,9 +1914,263 @@
   }
 
   function renderAll() {
+    renderShortcuts();
     renderSummaries();
     renderAnalytics();
     renderLedger();
+  }
+
+  /* -------------------- Quick Shortcuts / Templates -------------------- */
+
+  function renderShortcuts() {
+    const count = state.shortcuts.length;
+    if (count === 0) {
+      state.isEditingShortcuts = false;
+      els.shortcutsList.hidden = true;
+      els.shortcutsList.textContent = "";
+      els.manageShortcutsBtn.hidden = true;
+      els.shortcutsHint.hidden = false;
+      els.shortcutsHint.textContent =
+        "Save frequent expenses like Bus (€1.50 · Card) for 1-tap logging";
+      return;
+    }
+
+    els.shortcutsList.hidden = false;
+    els.manageShortcutsBtn.hidden = false;
+    els.manageShortcutsBtn.textContent = state.isEditingShortcuts ? "Done" : "Edit";
+    els.manageShortcutsBtn.classList.toggle("is-active", state.isEditingShortcuts);
+    els.shortcutsHint.hidden = !state.isEditingShortcuts;
+    if (state.isEditingShortcuts) {
+      els.shortcutsHint.textContent = "Tap a shortcut to edit, or × to remove";
+    }
+
+    els.shortcutsList.textContent = "";
+    const fragment = document.createDocumentFragment();
+
+    for (const sc of state.shortcuts) {
+      const wrap = document.createElement("div");
+      wrap.className = `shortcut-chip-wrap${state.isEditingShortcuts ? " is-editing" : ""}`;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "shortcut-chip";
+
+      const dot = document.createElement("span");
+      dot.className = `dot dot-${sc.method}`;
+      dot.setAttribute("aria-hidden", "true");
+
+      const label = document.createElement("span");
+      label.textContent = sc.item;
+
+      const price = document.createElement("span");
+      price.className = "shortcut-chip-price mono";
+      price.textContent = formatEur(sc.priceCents);
+
+      btn.append(dot, label, price);
+
+      const kind = getExpenseKind(sc);
+      if (kind !== "own") {
+        const tag = document.createElement("span");
+        tag.className = `shortcut-chip-tag is-${kind}`;
+        tag.textContent = kind === "receive" ? "Receive" : "Give";
+        btn.appendChild(tag);
+      }
+
+      if (state.isEditingShortcuts) {
+        const editIcon = document.createElement("span");
+        editIcon.className = "shortcut-chip-edit-icon";
+        editIcon.setAttribute("aria-hidden", "true");
+        editIcon.innerHTML =
+          '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+        btn.appendChild(editIcon);
+        btn.title = `Edit "${sc.item}" shortcut`;
+        btn.addEventListener("click", () => openShortcutModal(sc.id));
+      } else {
+        const methodLabel = sc.method === "card" ? "Card" : "Cash";
+        btn.title = `Log ${sc.item} (${formatEur(sc.priceCents)} · ${methodLabel}) for ${formatCompactDate(els.dateInput.value || toLocalDateStr(new Date()))}`;
+        btn.addEventListener("click", () => triggerShortcut(sc.id));
+      }
+
+      wrap.appendChild(btn);
+
+      if (state.isEditingShortcuts) {
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "shortcut-chip-del";
+        delBtn.setAttribute("aria-label", `Delete ${sc.item} shortcut`);
+        delBtn.title = "Delete shortcut";
+        delBtn.textContent = "×";
+        delBtn.addEventListener("click", () => deleteShortcut(sc.id));
+        wrap.appendChild(delBtn);
+      }
+
+      fragment.appendChild(wrap);
+    }
+
+    els.shortcutsList.appendChild(fragment);
+  }
+
+  function triggerShortcut(id) {
+    const sc = state.shortcuts.find((s) => s.id === id);
+    if (!sc) return;
+
+    const rawDate = els.dateInput.value;
+    const dateStr = parseLocalDate(rawDate) ? rawDate : toLocalDateStr(new Date());
+    const parsedDate = parseLocalDate(dateStr);
+
+    state.undoSnapshot = {
+      type: "expenses",
+      expenses: state.expenses.map((x) => ({ ...x })),
+    };
+
+    const record = {
+      id: generateId(),
+      item: sc.item,
+      priceCents: sc.priceCents,
+      date: dateStr,
+      method: sc.method,
+      kind: getExpenseKind(sc),
+      settled: false,
+      createdAt: Date.now(),
+    };
+
+    state.expenses.push(record);
+    saveExpenses();
+
+    state.weekStart = getWeekStart(parsedDate);
+    state.monthDate = new Date(parsedDate.getFullYear(), parsedDate.getMonth(), 1);
+
+    renderAll();
+    syncMissingFxRates([dateStr], false, false);
+    showToast(
+      `Added ${sc.item} (${formatEur(sc.priceCents)} · ${formatInrForDate(sc.priceCents, dateStr, false)}).`,
+      true
+    );
+  }
+
+  function setShortcutModalMethod(method) {
+    state.shortcutModalMethod = method === "cash" ? "cash" : "card";
+    for (const btn of els.shortcutMethodButtons) {
+      const active = btn.dataset.shortcutMethod === state.shortcutModalMethod;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-checked", active ? "true" : "false");
+    }
+  }
+
+  function setShortcutModalKind(kind) {
+    state.shortcutModalKind = kind === "receive" || kind === "give" ? kind : "own";
+    for (const btn of els.shortcutKindButtons) {
+      const active = btn.dataset.shortcutKind === state.shortcutModalKind;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-checked", active ? "true" : "false");
+    }
+  }
+
+  function showShortcutFormError(msg) {
+    if (!msg) {
+      els.shortcutFormError.hidden = true;
+      els.shortcutFormError.textContent = "";
+    } else {
+      els.shortcutFormError.hidden = false;
+      els.shortcutFormError.textContent = msg;
+    }
+  }
+
+  function openShortcutModal(editId = null) {
+    showShortcutFormError("");
+    if (editId) {
+      const sc = state.shortcuts.find((s) => s.id === editId);
+      if (!sc) return;
+      els.shortcutEditId.value = sc.id;
+      els.shortcutModalTitle.textContent = "Edit shortcut";
+      els.shortcutItemInput.value = sc.item;
+      els.shortcutPriceInput.value = (sc.priceCents / 100).toFixed(2);
+      setShortcutModalMethod(sc.method);
+      setShortcutModalKind(getExpenseKind(sc));
+      els.deleteShortcutBtn.hidden = false;
+      els.saveShortcutBtn.textContent = "Save changes";
+    } else {
+      els.shortcutEditId.value = "";
+      els.shortcutModalTitle.textContent = "New shortcut";
+      els.shortcutItemInput.value = "";
+      els.shortcutPriceInput.value = "";
+      setShortcutModalMethod("card");
+      setShortcutModalKind("own");
+      els.deleteShortcutBtn.hidden = true;
+      els.saveShortcutBtn.textContent = "Save shortcut";
+    }
+    els.shortcutModal.hidden = false;
+    els.shortcutItemInput.focus();
+  }
+
+  function closeShortcutModal() {
+    els.shortcutModal.hidden = true;
+    showShortcutFormError("");
+  }
+
+  function handleShortcutFormSubmit(e) {
+    e.preventDefault();
+    const item = els.shortcutItemInput.value.trim();
+    const priceRaw = els.shortcutPriceInput.value.trim();
+
+    if (!item) {
+      showShortcutFormError("Enter an item name.");
+      els.shortcutItemInput.focus();
+      return;
+    }
+
+    const priceNum = Number(priceRaw);
+    const priceCents = Math.round(priceNum * 100);
+    if (!priceRaw || !Number.isFinite(priceNum) || priceCents <= 0) {
+      showShortcutFormError("Enter a valid EUR price greater than zero.");
+      els.shortcutPriceInput.focus();
+      return;
+    }
+
+    const editId = els.shortcutEditId.value;
+    if (editId) {
+      const idx = state.shortcuts.findIndex((s) => s.id === editId);
+      if (idx !== -1) {
+        state.shortcuts[idx] = {
+          ...state.shortcuts[idx],
+          item,
+          priceCents,
+          method: state.shortcutModalMethod,
+          kind: state.shortcutModalKind,
+        };
+      }
+      saveShortcuts();
+      renderShortcuts();
+      closeShortcutModal();
+      showToast(`Updated shortcut "${item}".`, false);
+    } else {
+      state.shortcuts.push({
+        id: generateId(),
+        item,
+        priceCents,
+        method: state.shortcutModalMethod,
+        kind: state.shortcutModalKind,
+      });
+      saveShortcuts();
+      renderShortcuts();
+      closeShortcutModal();
+      showToast(`Shortcut "${item}" saved.`, false);
+    }
+  }
+
+  function deleteShortcut(id) {
+    const idx = state.shortcuts.findIndex((s) => s.id === id);
+    if (idx === -1) return;
+
+    state.undoSnapshot = {
+      type: "shortcuts",
+      shortcuts: state.shortcuts.map((x) => ({ ...x })),
+    };
+    const [removed] = state.shortcuts.splice(idx, 1);
+    saveShortcuts();
+    renderShortcuts();
+    if (!els.shortcutModal.hidden) closeShortcutModal();
+    showToast(`Deleted shortcut "${removed.item}".`, true);
   }
 
   /* -------------------- Form & CRUD -------------------- */
@@ -1604,8 +2220,8 @@
     els.editingId.value = "";
     els.itemInput.value = "";
     els.priceInput.value = "";
-    updatePriceInrPreview();
     els.dateInput.value = toLocalDateStr(new Date());
+    updatePriceInrPreview();
     setPaymentMethod("card");
     setExpenseKind("own");
     els.submitExpenseBtn.textContent = "Log expense";
@@ -1623,8 +2239,8 @@
     els.editingId.value = id;
     els.itemInput.value = exp.item;
     els.priceInput.value = (exp.priceCents / 100).toFixed(2);
-    updatePriceInrPreview();
     els.dateInput.value = exp.date;
+    updatePriceInrPreview();
     setPaymentMethod(exp.method);
     setExpenseKind(getExpenseKind(exp));
     els.submitExpenseBtn.textContent = "Save changes";
@@ -1678,6 +2294,7 @@
           settled: nextKind === "own" ? false : prev.kind === nextKind ? Boolean(prev.settled) : false,
         };
         saveExpenses();
+        syncMissingFxRates([dateStr], false, false);
         showToast("Expense updated.", false);
       }
       resetForm();
@@ -1703,7 +2320,11 @@
       updatePriceInrPreview();
       showFormError("");
       els.itemInput.focus();
-      showToast(`Logged ${item} (${formatEur(priceCents)} · ${formatInr(priceCents, false)}).`, false);
+      syncMissingFxRates([dateStr], false, false);
+      showToast(
+        `Logged ${item} (${formatEur(priceCents)} · ${formatInrForDate(priceCents, dateStr, false)}).`,
+        false
+      );
     }
 
     renderAll();
@@ -1716,7 +2337,10 @@
     const kind = getExpenseKind(exp);
     if (kind === "own") return;
 
-    state.undoSnapshot = state.expenses.map((x) => ({ ...x }));
+    state.undoSnapshot = {
+      type: "expenses",
+      expenses: state.expenses.map((x) => ({ ...x })),
+    };
     const nextSettled = !isExpenseSettled(exp);
     state.expenses[idx] = { ...exp, settled: nextSettled };
     saveExpenses();
@@ -1734,7 +2358,10 @@
     const idx = state.expenses.findIndex((e) => e.id === id);
     if (idx === -1) return;
 
-    state.undoSnapshot = [...state.expenses];
+    state.undoSnapshot = {
+      type: "expenses",
+      expenses: [...state.expenses],
+    };
     const [removed] = state.expenses.splice(idx, 1);
 
     if (state.editingId === id) {
@@ -1762,10 +2389,22 @@
 
   function handleUndo() {
     if (!state.undoSnapshot) return;
-    state.expenses = state.undoSnapshot;
-    state.undoSnapshot = null;
-    saveExpenses();
-    renderAll();
+    if (state.undoSnapshot.type === "shortcuts") {
+      state.shortcuts = state.undoSnapshot.shortcuts;
+      state.undoSnapshot = null;
+      saveShortcuts();
+      renderShortcuts();
+    } else {
+      state.expenses = state.undoSnapshot.expenses;
+      if (Array.isArray(state.undoSnapshot.shortcuts)) {
+        state.shortcuts = state.undoSnapshot.shortcuts;
+        saveShortcuts();
+        renderShortcuts();
+      }
+      state.undoSnapshot = null;
+      saveExpenses();
+      renderAll();
+    }
     els.toast.hidden = true;
     clearTimeout(state.toastTimer);
   }
@@ -1788,10 +2427,11 @@
     }
 
     const sorted = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date));
-    const lines = ["Date,Item,Payment Method,Settlement,Price (EUR),Approx (INR)"];
+    const lines = ["Date,Item,Payment Method,Settlement,Price (EUR),FX Rate (EUR/INR),Approx (INR)"];
     for (const exp of sorted) {
       const eur = (exp.priceCents / 100).toFixed(2);
-      const inr = eurCentsToInr(exp.priceCents).toFixed(2);
+      const rateInfo = getRateInfoForDate(exp.date);
+      const inr = eurCentsToInr(exp.priceCents, exp.date).toFixed(2);
       const kind = getExpenseKind(exp);
       const settled = isExpenseSettled(exp);
       const settlementLabel =
@@ -1811,6 +2451,7 @@
           escapeCsvCell(exp.method === "card" ? "Card" : "Cash"),
           escapeCsvCell(settlementLabel),
           escapeCsvCell(eur),
+          escapeCsvCell(rateInfo.rate.toFixed(2)),
           escapeCsvCell(inr),
         ].join(",")
       );
@@ -1848,10 +2489,19 @@
         if (valid.length === 0 && list.length > 0) {
           throw new Error("No valid records");
         }
-        state.undoSnapshot = [...state.expenses];
+        state.undoSnapshot = {
+          type: "expenses",
+          expenses: [...state.expenses],
+          shortcuts: [...state.shortcuts],
+        };
         state.expenses = valid;
+        if (parsed && Array.isArray(parsed.shortcuts)) {
+          state.shortcuts = parsed.shortcuts.filter(isValidShortcutRecord);
+          saveShortcuts();
+        }
         saveExpenses();
         renderAll();
+        syncMissingFxRates([], false, false);
         showToast(`Restored ${valid.length} entries.`, true);
       } catch {
         showToast("Could not read JSON backup file.", false);
@@ -1895,7 +2545,10 @@
       { offset: -18, item: "Bookshop paperback", cents: 1695, method: "card", kind: "own" },
     ];
 
-    state.undoSnapshot = [...state.expenses];
+    state.undoSnapshot = {
+      type: "expenses",
+      expenses: [...state.expenses],
+    };
     const generated = samples.map((s, idx) => ({
       id: generateId(),
       item: s.item,
@@ -1913,6 +2566,7 @@
 
     saveExpenses();
     renderAll();
+    syncMissingFxRates([], false, false);
     closeDropdown();
     showToast("Sample EUR expenses added.", true);
   }
@@ -1923,7 +2577,10 @@
       showToast("Ledger is already empty.", false);
       return;
     }
-    state.undoSnapshot = [...state.expenses];
+    state.undoSnapshot = {
+      type: "expenses",
+      expenses: [...state.expenses],
+    };
     state.expenses = [];
     resetForm();
     saveExpenses();
@@ -1961,7 +2618,7 @@
         state.settings.eurToInr = val;
         state.settings.fxCustom = true;
         saveSettings();
-        updatePriceInrPreview();
+        applyFxUI();
         renderAll();
       }
     });
@@ -1972,6 +2629,33 @@
 
     els.refreshFxBtn.addEventListener("click", () => fetchLiveFxRate(true));
     els.priceInput.addEventListener("input", updatePriceInrPreview);
+    els.dateInput.addEventListener("change", () => {
+      updatePriceInrPreview();
+      if (els.dateInput.value && parseLocalDate(els.dateInput.value)) {
+        syncMissingFxRates([els.dateInput.value], false, false);
+      }
+    });
+
+    els.addShortcutBtn.addEventListener("click", () => openShortcutModal());
+    els.manageShortcutsBtn.addEventListener("click", () => {
+      state.isEditingShortcuts = !state.isEditingShortcuts;
+      renderShortcuts();
+    });
+    els.closeShortcutModalBtn.addEventListener("click", closeShortcutModal);
+    els.cancelShortcutBtn.addEventListener("click", closeShortcutModal);
+    els.shortcutModal.addEventListener("click", (e) => {
+      if (e.target === els.shortcutModal) closeShortcutModal();
+    });
+    els.shortcutForm.addEventListener("submit", handleShortcutFormSubmit);
+    els.deleteShortcutBtn.addEventListener("click", () => {
+      if (els.shortcutEditId.value) deleteShortcut(els.shortcutEditId.value);
+    });
+    for (const btn of els.shortcutMethodButtons) {
+      btn.addEventListener("click", () => setShortcutModalMethod(btn.dataset.shortcutMethod));
+    }
+    for (const btn of els.shortcutKindButtons) {
+      btn.addEventListener("click", () => setShortcutModalKind(btn.dataset.shortcutKind));
+    }
 
     for (const btn of els.methodButtons) {
       btn.addEventListener("click", () => setPaymentMethod(btn.dataset.method));
@@ -2122,6 +2806,7 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        if (!els.shortcutModal.hidden) closeShortcutModal();
         if (!els.storageModal.hidden) closeStorageModal();
         if (!els.backupDropdown.hidden) closeDropdown();
         if (state.editingId) resetForm();
@@ -2136,10 +2821,10 @@
   function init() {
     loadLocalStorageSync();
     applyTheme();
-    applyFxUI();
 
     const today = new Date();
     els.dateInput.value = toLocalDateStr(today);
+    applyFxUI();
     els.todayLabel.textContent = today.toLocaleDateString("en-US", {
       weekday: "short",
       month: "short",
@@ -2150,13 +2835,9 @@
     renderAll();
     hydrateFromIdb();
 
-    // Fetch latest ECB EUR -> INR rate once if not manually customized and stale (>12h)
-    const staleMs = 12 * 60 * 60 * 1000;
-    const isStale =
-      !state.settings.fxUpdatedAt ||
-      Date.now() - new Date(state.settings.fxUpdatedAt).getTime() > staleMs;
-    if (!state.settings.fxCustom && isStale) {
-      fetchLiveFxRate(false);
+    // Fetch latest & historical ECB EUR -> INR rates if not manually overridden
+    if (!state.settings.fxCustom) {
+      syncMissingFxRates([], false, false);
     }
   }
 

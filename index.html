@@ -31,7 +31,7 @@
       </div>
 
       <div class="topbar-actions">
-        <div class="fx-pill" title="EUR to INR conversion rate (editable)">
+        <div class="fx-pill" id="fxPill" title="Latest EUR to INR rate (expenses use historical ECB rates for each date; edit to override)">
           <span class="fx-prefix mono">1 € = ₹</span>
           <label class="sr-only" for="fxRateInput">EUR to INR exchange rate</label>
           <input
@@ -110,6 +110,18 @@
         <div class="entry-header">
           <h1 id="entryHeading" class="section-title">Log expense</h1>
           <span id="formModeHint" class="form-hint" aria-live="polite"></span>
+        </div>
+
+        <div class="shortcuts-bar" id="shortcutsBar" aria-label="Quick expense shortcuts">
+          <div class="shortcuts-head">
+            <span class="shortcuts-label">Quick add</span>
+            <span class="shortcuts-hint" id="shortcutsHint">Save frequent expenses like Bus (€1.50 · Card) for 1-tap logging</span>
+            <div class="shortcuts-actions">
+              <button type="button" id="manageShortcutsBtn" class="btn btn-secondary btn-xs" hidden>Edit</button>
+              <button type="button" id="addShortcutBtn" class="btn btn-secondary btn-xs">+ Shortcut</button>
+            </div>
+          </div>
+          <div class="shortcuts-list" id="shortcutsList" hidden></div>
         </div>
 
         <form id="expenseForm" class="expense-form" novalidate>
@@ -521,6 +533,101 @@
           <p class="storage-meta mono" id="gistSyncNote"></p>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Quick Shortcut Modal -->
+  <div id="shortcutModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shortcutModalTitle" hidden>
+    <div class="modal-card modal-card-sm">
+      <div class="modal-head">
+        <div>
+          <h2 id="shortcutModalTitle" class="section-title">New shortcut</h2>
+          <p class="panel-sub">Create a 1-tap template for recurring expenses.</p>
+        </div>
+        <button type="button" id="closeShortcutModalBtn" class="btn btn-icon" aria-label="Close shortcut editor">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="shortcutForm" class="shortcut-form" novalidate>
+        <input type="hidden" id="shortcutEditId" value="">
+
+        <div class="field">
+          <label for="shortcutItemInput" class="field-label">Item name</label>
+          <input
+            type="text"
+            id="shortcutItemInput"
+            class="input"
+            placeholder="Bus, Coffee, Metro ticket"
+            maxlength="80"
+            autocomplete="off"
+            required
+          >
+        </div>
+
+        <div class="field">
+          <label for="shortcutPriceInput" class="field-label">Price (EUR)</label>
+          <div class="price-input-wrap">
+            <span class="price-symbol" aria-hidden="true">€</span>
+            <input
+              type="number"
+              id="shortcutPriceInput"
+              class="input input-mono input-price"
+              placeholder="1.50"
+              step="0.01"
+              min="0.01"
+              inputmode="decimal"
+              required
+            >
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label" id="shortcutMethodLabel">Payment method</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="shortcutMethodLabel">
+            <button type="button" class="segmented-btn is-active" data-shortcut-method="card" aria-checked="true" role="radio">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="20" height="14" x="2" y="5" rx="2"/>
+                <line x1="2" x2="22" y1="10" y2="10"/>
+              </svg>
+              <span>Card</span>
+            </button>
+            <button type="button" class="segmented-btn" data-shortcut-method="cash" aria-checked="false" role="radio">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="20" height="12" x="2" y="6" rx="2"/>
+                <circle cx="12" cy="12" r="2"/>
+                <path d="M6 12h.01M18 12h.01"/>
+              </svg>
+              <span>Cash</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label" id="shortcutKindLabel">Settlement</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="shortcutKindLabel">
+            <button type="button" class="segmented-btn kind-btn is-active" data-shortcut-kind="own" aria-checked="true" role="radio">
+              <span>Mine</span>
+            </button>
+            <button type="button" class="segmented-btn kind-btn" data-shortcut-kind="receive" aria-checked="false" role="radio">
+              <span>To receive</span>
+            </button>
+            <button type="button" class="segmented-btn kind-btn" data-shortcut-kind="give" aria-checked="false" role="radio">
+              <span>To give</span>
+            </button>
+          </div>
+        </div>
+
+        <p id="shortcutFormError" class="form-error" role="alert" hidden></p>
+
+        <div class="shortcut-modal-actions">
+          <button type="button" id="deleteShortcutBtn" class="btn btn-secondary btn-sm btn-danger" hidden>Delete</button>
+          <div class="shortcut-modal-right">
+            <button type="button" id="cancelShortcutBtn" class="btn btn-secondary btn-sm">Cancel</button>
+            <button type="submit" id="saveShortcutBtn" class="btn btn-primary btn-sm">Save shortcut</button>
+          </div>
+        </div>
+      </form>
     </div>
   </div>
 

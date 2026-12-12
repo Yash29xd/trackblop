@@ -311,6 +311,10 @@ select {
   gap: 4px;
 }
 
+.fx-pill.is-custom {
+  border-color: var(--accent-cash);
+}
+
 .fx-prefix {
   font-size: 12px;
   color: var(--text-muted);
@@ -448,7 +452,155 @@ select {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
+}
+
+/* Quick Shortcuts */
+.shortcuts-bar {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shortcuts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.shortcuts-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.shortcuts-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-right: auto;
+}
+
+.shortcuts-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.shortcuts-actions .btn-secondary {
+  background-color: var(--bg-card);
+}
+
+.shortcuts-actions .is-active {
+  border-color: var(--accent-card);
+  color: var(--accent-card);
+}
+
+.shortcuts-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shortcut-chip-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-hairline);
+  background-color: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 140ms ease, transform 80ms ease;
+}
+
+.shortcut-chip-wrap:hover {
+  border-color: var(--border-strong);
+}
+
+.shortcut-chip-wrap.is-editing {
+  border-style: dashed;
+  border-color: var(--accent-card);
+}
+
+.shortcut-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.shortcut-chip:hover {
+  background-color: var(--bg-hover);
+}
+
+.shortcut-chip:active {
+  transform: translateY(1px);
+}
+
+.shortcut-chip:focus-visible,
+.shortcut-chip-del:focus-visible {
+  outline: 2px solid var(--accent-card);
+  outline-offset: -2px;
+}
+
+.shortcut-chip-price {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.shortcut-chip-tag {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+}
+
+.shortcut-chip-tag.is-receive {
+  background-color: rgba(21, 128, 61, 0.12);
+  color: var(--positive);
+}
+
+.shortcut-chip-tag.is-give {
+  background-color: rgba(185, 28, 28, 0.12);
+  color: var(--negative);
+}
+
+.shortcut-chip-edit-icon {
+  color: var(--accent-card);
+  flex-shrink: 0;
+}
+
+.shortcut-chip-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  border: 0;
+  border-left: 1px solid var(--border-hairline);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.shortcut-chip-del:hover {
+  background-color: rgba(185, 28, 28, 0.1);
+  color: var(--negative);
 }
 
 .form-hint {
@@ -1475,6 +1627,48 @@ select {
   padding: 20px;
 }
 
+.modal-card-sm {
+  max-width: 440px;
+}
+
+.shortcut-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.shortcut-form .segmented {
+  width: 100%;
+}
+
+.shortcut-form .segmented-btn {
+  flex: 1;
+  justify-content: center;
+}
+
+.shortcut-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.shortcut-modal-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.btn-danger {
+  color: var(--negative);
+}
+
+.btn-danger:hover {
+  border-color: var(--negative);
+}
+
 .modal-head {
   display: flex;
   align-items: flex-start;
@@ -1727,6 +1921,25 @@ select {
   .pending-count {
     margin-left: 0;
     font-size: 11px;
+  }
+
+  .shortcuts-bar {
+    padding: 10px;
+  }
+
+  .shortcuts-hint {
+    order: 3;
+    width: 100%;
+    font-size: 11px;
+  }
+
+  .shortcut-chip {
+    height: 36px;
+    padding: 0 10px;
+  }
+
+  .shortcut-chip-del {
+    width: 32px;
   }
 
   .expense-form {
