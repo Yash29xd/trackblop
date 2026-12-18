@@ -79,6 +79,7 @@ body {
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
+  overflow-x: clip;
 }
 
 button,
@@ -643,7 +644,7 @@ select {
 }
 
 .field-category {
-  grid-column: span 2;
+  grid-column: span 3;
 }
 
 .field-method {
@@ -651,19 +652,104 @@ select {
 }
 
 .field-kind {
-  grid-column: span 4;
+  grid-column: span 6;
 }
 
 .field-submit {
-  grid-column: span 3;
+  grid-column: 10 / -1;
   flex-direction: row;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
 }
 
+.field-submit .btn {
+  flex: 1;
+}
+
 .field-person {
-  grid-column: span 6;
+  grid-column: span 4;
+}
+
+.field-unavoidable {
+  grid-column: span 5;
+}
+
+.checkbox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 4px 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-raised);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+  user-select: none;
+}
+
+.checkbox-pill:hover {
+  border-color: var(--border-strong);
+}
+
+.checkbox-pill:has(input:checked) {
+  border-color: #4338ca;
+  background-color: rgba(67, 56, 202, 0.08);
+}
+
+[data-theme="dark"] .checkbox-pill:has(input:checked) {
+  border-color: #a5b4fc;
+  background-color: rgba(165, 180, 252, 0.12);
+}
+
+.checkbox-pill input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #4338ca;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .checkbox-pill input[type="checkbox"] {
+  accent-color: #a5b4fc;
+}
+
+.checkbox-pill.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.checkbox-pill.is-disabled input[type="checkbox"] {
+  cursor: not-allowed;
+}
+
+.checkbox-pill-sm {
+  min-height: 34px;
+  padding: 5px 10px;
+}
+
+.checkbox-pill-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.15;
+}
+
+.checkbox-pill-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.checkbox-pill-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.recurring-unavoidable-field {
+  margin-top: 10px;
 }
 
 .input-select {
@@ -757,7 +843,8 @@ select {
 }
 
 .segmented {
-  display: inline-flex;
+  display: flex;
+  width: 100%;
   height: 38px;
   padding: 3px;
   border-radius: var(--radius-md);
@@ -767,16 +854,19 @@ select {
 }
 
 .segmented-btn {
+  flex: 1;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease;
 }
@@ -812,7 +902,7 @@ select {
 /* Pending Settlements Strip */
 .pending-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -849,6 +939,14 @@ select {
 
 .pending-give .pending-value {
   color: var(--negative);
+}
+
+.pending-unavoidable .pending-value {
+  color: #4338ca;
+}
+
+[data-theme="dark"] .pending-unavoidable .pending-value {
+  color: #a5b4fc;
 }
 
 .pending-inr {
@@ -1683,6 +1781,16 @@ select {
   color: var(--text-muted);
 }
 
+.status-badge.is-unavoidable {
+  background-color: rgba(67, 56, 202, 0.11);
+  color: #4338ca;
+}
+
+[data-theme="dark"] .status-badge.is-unavoidable {
+  background-color: rgba(165, 180, 252, 0.15);
+  color: #a5b4fc;
+}
+
 .category-badge {
   display: inline-flex;
   align-items: center;
@@ -1755,6 +1863,10 @@ select {
 .row-action-btn:hover {
   background-color: var(--bg-raised);
   color: var(--text-primary);
+}
+
+.row-action-btn.is-share:hover {
+  color: var(--accent-card);
 }
 
 .row-action-btn.is-delete:hover {
@@ -2102,6 +2214,7 @@ select {
   .field-method,
   .field-kind,
   .field-person,
+  .field-unavoidable,
   .field-submit {
     grid-column: 1 / -1;
   }
@@ -2109,6 +2222,16 @@ select {
   .field-price,
   .field-date {
     grid-column: span 1;
+  }
+
+  .field-label-row {
+    white-space: nowrap;
+    gap: 4px;
+  }
+
+  .field-inr {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .field-submit {
@@ -2120,6 +2243,14 @@ select {
   }
 
   .summary-grid > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .pending-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pending-unavoidable {
     grid-column: 1 / -1;
   }
 
@@ -2149,6 +2280,7 @@ select {
   }
 
   .topbar-actions {
+    flex-wrap: wrap;
     gap: 6px;
   }
 
@@ -2260,6 +2392,7 @@ select {
   .field-method,
   .field-kind,
   .field-person,
+  .field-unavoidable,
   .field-submit {
     grid-column: 1 / -1;
   }
@@ -2276,6 +2409,16 @@ select {
   .field-price,
   .field-date {
     grid-column: span 1;
+  }
+
+  .field-label-row {
+    white-space: nowrap;
+    gap: 4px;
+  }
+
+  .field-inr {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .kind-btn {
@@ -2295,9 +2438,9 @@ select {
 
   .control-select,
   .control-select-sm {
-    height: 34px;
-    font-size: 13px;
-    padding: 0 6px;
+    height: 36px;
+    font-size: 14px;
+    padding: 0 8px;
   }
 
   .segmented {
@@ -2326,15 +2469,15 @@ select {
 
   .stepper-btn,
   .stepper-today {
-    height: 24px;
+    height: 28px;
   }
 
   .stepper-btn {
-    width: 24px;
+    width: 28px;
   }
 
   .tab-btn {
-    height: 30px;
+    height: 34px;
     padding: 0 12px;
   }
 
@@ -2353,8 +2496,8 @@ select {
 
   .ledger-controls {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
     width: 100%;
   }
 
@@ -2372,7 +2515,7 @@ select {
 
   .pill-btn {
     flex: 1;
-    height: 30px;
+    height: 34px;
   }
 
   .ledger-controls .control-select-sm {
@@ -2397,13 +2540,14 @@ select {
 
   .ledger-table tbody tr {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "item item price"
-      "method date actions";
-    gap: 4px 8px;
+      "item price"
+      "method method"
+      "date actions";
+    gap: 6px 8px;
     align-items: center;
-    padding: 9px 0;
+    padding: 12px 0;
     border-bottom: 1px solid var(--border-hairline);
   }
 
@@ -2464,18 +2608,35 @@ select {
   }
 
   .row-actions {
-    gap: 2px;
+    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .row-action-btn {
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
   }
 
   .settle-btn {
-    height: 26px;
-    padding: 0 8px;
-    font-size: 11px;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .modal-backdrop {
+    padding: 10px;
+    align-items: flex-end;
+  }
+
+  .modal-card {
+    max-height: 88dvh;
+    padding: 16px;
+  }
+
+  .person-balance-chip {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .toast {

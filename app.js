@@ -122,6 +122,7 @@
     shortcutKindButtons: Array.from(document.querySelectorAll("[data-shortcut-kind]")),
     shortcutPersonField: document.getElementById("shortcutPersonField"),
     shortcutPersonInput: document.getElementById("shortcutPersonInput"),
+    shortcutUnavoidableInput: document.getElementById("shortcutUnavoidableInput"),
     shortcutFormError: document.getElementById("shortcutFormError"),
     deleteShortcutBtn: document.getElementById("deleteShortcutBtn"),
     cancelShortcutBtn: document.getElementById("cancelShortcutBtn"),
@@ -140,6 +141,7 @@
     recurringDayMonthInput: document.getElementById("recurringDayMonthInput"),
     recurringDayWeekField: document.getElementById("recurringDayWeekField"),
     recurringDayWeekSelect: document.getElementById("recurringDayWeekSelect"),
+    recurringUnavoidableInput: document.getElementById("recurringUnavoidableInput"),
     recurringFormError: document.getElementById("recurringFormError"),
     saveRecurringBtn: document.getElementById("saveRecurringBtn"),
     cancelRecurringEditBtn: document.getElementById("cancelRecurringEditBtn"),
@@ -159,6 +161,7 @@
     personField: document.getElementById("personField"),
     personInput: document.getElementById("personInput"),
     personSuggestions: document.getElementById("personSuggestions"),
+    unavoidableInput: document.getElementById("unavoidableInput"),
     kindHint: document.getElementById("kindHint"),
     submitExpenseBtn: document.getElementById("submitExpenseBtn"),
     cancelEditBtn: document.getElementById("cancelEditBtn"),
@@ -172,6 +175,11 @@
     pendingGiveInr: document.getElementById("pendingGiveInr"),
     pendingGiveCount: document.getElementById("pendingGiveCount"),
     filterGiveBtn: document.getElementById("filterGiveBtn"),
+    unavoidablePeriodLabel: document.getElementById("unavoidablePeriodLabel"),
+    unavoidableValue: document.getElementById("unavoidableValue"),
+    unavoidableInr: document.getElementById("unavoidableInr"),
+    unavoidableCount: document.getElementById("unavoidableCount"),
+    filterUnavoidableBtn: document.getElementById("filterUnavoidableBtn"),
     personBalancesCard: document.getElementById("personBalancesCard"),
     personBalancesList: document.getElementById("personBalancesList"),
 
@@ -1388,10 +1396,16 @@
     return Boolean(exp && exp.settled);
   }
 
+  function isExpenseUnavoidable(exp) {
+    return Boolean(exp && exp.unavoidable);
+  }
+
   function getExpensesInRange(startStr, endStr, personalOnly = true) {
     return state.expenses.filter((exp) => {
       if (exp.date < startStr || exp.date > endStr) return false;
-      if (personalOnly && getExpenseKind(exp) === "receive") return false;
+      if (personalOnly && (getExpenseKind(exp) === "receive" || isExpenseUnavoidable(exp))) {
+        return false;
+      }
       return true;
     });
   }
@@ -1640,6 +1654,30 @@
     els.pendingGiveInr.textContent = formatInrAmount(giveStats.totalInr, true);
     els.pendingGiveCount.textContent = `${giveStats.count} pending`;
     els.filterGiveBtn.textContent = state.filters.kind === "give" ? "Show all" : "View";
+
+    const isWeekly = state.activeView === "weekly";
+    const activeBounds = isWeekly ? getActiveWeekBounds() : getActiveMonthBounds();
+    const periodLabel = isWeekly
+      ? `Week of ${formatShortDate(activeBounds.start)}`
+      : formatMonthLabel(activeBounds.start);
+
+    const allUnavoidable = state.expenses.filter((e) => isExpenseUnavoidable(e));
+    const periodUnavoidable = allUnavoidable.filter(
+      (e) => e.date >= activeBounds.startStr && e.date <= activeBounds.endStr
+    );
+    const periodUnavoidableStats = sumExpenses(periodUnavoidable);
+    const allUnavoidableStats = sumExpenses(allUnavoidable);
+
+    els.unavoidablePeriodLabel.textContent = `Excluded · ${periodLabel}`;
+    els.unavoidableValue.textContent = formatEur(periodUnavoidableStats.total);
+    els.unavoidableInr.textContent = formatInrAmount(periodUnavoidableStats.totalInr, true);
+    if (allUnavoidableStats.count > periodUnavoidableStats.count) {
+      els.unavoidableCount.textContent = `${periodUnavoidableStats.count} in period · ${formatEur(allUnavoidableStats.total)} total`;
+    } else {
+      els.unavoidableCount.textContent = `${periodUnavoidableStats.count} ${periodUnavoidableStats.count === 1 ? "item" : "items"}`;
+    }
+    els.filterUnavoidableBtn.textContent =
+      state.filters.kind === "unavoidable" ? "Show all" : "View";
 
     renderPersonBalances();
   }
@@ -2195,6 +2233,7 @@
       if (state.filters.kind === "receive" && kind !== "receive") return false;
       if (state.filters.kind === "give" && kind !== "give") return false;
       if (state.filters.kind === "own" && kind !== "own") return false;
+      if (state.filters.kind === "unavoidable" && !isExpenseUnavoidable(exp)) return false;
       if (state.filters.day && exp.date !== state.filters.day) return false;
       if (state.filters.person && person !== state.filters.person) return false;
       if (rangeStart && (exp.date < rangeStart || exp.date > rangeEnd)) return false;
@@ -2329,6 +2368,13 @@
         badgesWrap.appendChild(statusBadge);
       }
 
+      if (isExpenseUnavoidable(exp)) {
+        const unavoidableBadge = document.createElement("span");
+        unavoidableBadge.className = "status-badge is-unavoidable";
+        unavoidableBadge.textContent = "Unavoidable";
+        badgesWrap.appendChild(unavoidableBadge);
+      }
+
       tdMethod.appendChild(badgesWrap);
 
       const tdPrice = document.createElement("td");
@@ -2361,6 +2407,16 @@
         }
         settleBtn.addEventListener("click", () => toggleSettleExpense(exp.id));
         actionsWrap.appendChild(settleBtn);
+
+        const shareBtn = document.createElement("button");
+        shareBtn.type = "button";
+        shareBtn.className = "row-action-btn is-share";
+        shareBtn.title = "Share expense details";
+        shareBtn.setAttribute("aria-label", `Share expense details for ${exp.item}`);
+        shareBtn.innerHTML =
+          '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
+        shareBtn.addEventListener("click", () => shareExpenseDetails(exp.id));
+        actionsWrap.appendChild(shareBtn);
       }
 
       const editBtn = document.createElement("button");
@@ -2513,6 +2569,7 @@
       method: sc.method,
       kind: getExpenseKind(sc),
       person: getExpenseKind(sc) === "own" ? "" : getExpensePerson(sc),
+      unavoidable: getExpenseKind(sc) === "receive" ? false : Boolean(sc.unavoidable),
       settled: false,
       createdAt: Date.now(),
     };
@@ -2548,6 +2605,13 @@
       btn.setAttribute("aria-checked", active ? "true" : "false");
     }
     els.shortcutPersonField.hidden = state.shortcutModalKind === "own";
+    if (els.shortcutUnavoidableInput) {
+      const isReceive = state.shortcutModalKind === "receive";
+      els.shortcutUnavoidableInput.disabled = isReceive;
+      if (isReceive) els.shortcutUnavoidableInput.checked = false;
+      const pill = els.shortcutUnavoidableInput.closest(".checkbox-pill");
+      if (pill) pill.classList.toggle("is-disabled", isReceive);
+    }
   }
 
   function showShortcutFormError(msg) {
@@ -2573,6 +2637,8 @@
       els.shortcutPersonInput.value = getExpensePerson(sc);
       setShortcutModalMethod(sc.method);
       setShortcutModalKind(getExpenseKind(sc));
+      els.shortcutUnavoidableInput.checked =
+        getExpenseKind(sc) === "receive" ? false : Boolean(sc.unavoidable);
       els.deleteShortcutBtn.hidden = false;
       els.saveShortcutBtn.textContent = "Save changes";
     } else {
@@ -2584,6 +2650,7 @@
       els.shortcutPersonInput.value = "";
       setShortcutModalMethod("card");
       setShortcutModalKind("own");
+      els.shortcutUnavoidableInput.checked = false;
       els.deleteShortcutBtn.hidden = true;
       els.saveShortcutBtn.textContent = "Save shortcut";
     }
@@ -2602,6 +2669,8 @@
     const priceRaw = els.shortcutPriceInput.value.trim();
     const category = normalizeCategory(els.shortcutCategorySelect.value);
     const person = state.shortcutModalKind === "own" ? "" : els.shortcutPersonInput.value.trim();
+    const unavoidable =
+      state.shortcutModalKind === "receive" ? false : Boolean(els.shortcutUnavoidableInput.checked);
 
     if (!item) {
       showShortcutFormError("Enter an item name.");
@@ -2629,6 +2698,7 @@
           method: state.shortcutModalMethod,
           kind: state.shortcutModalKind,
           person,
+          unavoidable,
         };
       }
       saveShortcuts();
@@ -2644,6 +2714,7 @@
         method: state.shortcutModalMethod,
         kind: state.shortcutModalKind,
         person,
+        unavoidable,
       });
       saveShortcuts();
       renderShortcuts();
@@ -2706,6 +2777,7 @@
     els.recurringFreqSelect.value = "monthly";
     els.recurringDayMonthInput.value = String(new Date().getDate());
     els.recurringDayWeekSelect.value = String(new Date().getDay());
+    if (els.recurringUnavoidableInput) els.recurringUnavoidableInput.checked = false;
     els.saveRecurringBtn.textContent = "Add recurring";
     els.cancelRecurringEditBtn.hidden = true;
     toggleRecurringFrequencyFields();
@@ -2793,6 +2865,7 @@
           method: rule.method,
           kind: "own",
           person: "",
+          unavoidable: Boolean(rule.unavoidable),
           settled: false,
           createdAt: Date.now() + loggedCount,
         });
@@ -2827,6 +2900,7 @@
     const frequency = els.recurringFreqSelect.value === "weekly" ? "weekly" : "monthly";
     const dayOfMonth = Math.max(1, Math.min(31, Number(els.recurringDayMonthInput.value) || 1));
     const dayOfWeek = Math.max(0, Math.min(6, Number(els.recurringDayWeekSelect.value) || 0));
+    const unavoidable = Boolean(els.recurringUnavoidableInput && els.recurringUnavoidableInput.checked);
 
     if (!item) {
       showRecurringFormError("Enter an item name.");
@@ -2856,6 +2930,7 @@
           frequency,
           dayOfMonth,
           dayOfWeek,
+          unavoidable,
         };
       }
       saveRecurring();
@@ -2873,6 +2948,7 @@
         frequency,
         dayOfMonth,
         dayOfWeek,
+        unavoidable,
         startDate: todayStr,
         lastLoggedDate: null,
         active: true,
@@ -2919,7 +2995,8 @@
       const meta = document.createElement("span");
       meta.className = "recurring-item-meta mono";
       const lastLabel = rule.lastLoggedDate ? ` · Last: ${formatCompactDate(rule.lastLoggedDate)}` : "";
-      meta.textContent = `${scheduleLabel} · ${rule.method === "card" ? "Card" : "Cash"} · ${getCategoryLabel(rule.category)}${lastLabel}`;
+      const unavoidableLabel = rule.unavoidable ? " · Unavoidable" : "";
+      meta.textContent = `${scheduleLabel} · ${rule.method === "card" ? "Card" : "Cash"} · ${getCategoryLabel(rule.category)}${unavoidableLabel}${lastLabel}`;
 
       main.append(title, meta);
 
@@ -2945,6 +3022,7 @@
           method: rule.method,
           kind: "own",
           person: "",
+          unavoidable: Boolean(rule.unavoidable),
           settled: false,
           createdAt: Date.now(),
         });
@@ -2980,6 +3058,9 @@
         els.recurringFreqSelect.value = rule.frequency;
         els.recurringDayMonthInput.value = String(rule.dayOfMonth ?? 1);
         els.recurringDayWeekSelect.value = String(rule.dayOfWeek ?? 1);
+        if (els.recurringUnavoidableInput) {
+          els.recurringUnavoidableInput.checked = Boolean(rule.unavoidable);
+        }
         toggleRecurringFrequencyFields();
         els.saveRecurringBtn.textContent = "Save changes";
         els.cancelRecurringEditBtn.hidden = false;
@@ -3022,6 +3103,13 @@
       btn.setAttribute("aria-checked", active ? "true" : "false");
     }
     els.personField.hidden = state.selectedKind === "own";
+    if (els.unavoidableInput) {
+      const isReceive = state.selectedKind === "receive";
+      els.unavoidableInput.disabled = isReceive;
+      if (isReceive) els.unavoidableInput.checked = false;
+      const pill = els.unavoidableInput.closest(".checkbox-pill");
+      if (pill) pill.classList.toggle("is-disabled", isReceive);
+    }
     if (state.selectedKind === "receive") {
       els.kindHint.textContent =
         "You paid for someone else — tracked in Pending to receive (excluded from personal spending).";
@@ -3055,6 +3143,7 @@
     els.dateInput.value = toLocalDateStr(new Date());
     els.categorySelect.value = "other";
     els.personInput.value = "";
+    if (els.unavoidableInput) els.unavoidableInput.checked = false;
     updatePriceInrPreview();
     setPaymentMethod("card");
     setExpenseKind("own");
@@ -3080,6 +3169,10 @@
     updatePriceInrPreview();
     setPaymentMethod(exp.method);
     setExpenseKind(getExpenseKind(exp));
+    if (els.unavoidableInput) {
+      els.unavoidableInput.checked =
+        getExpenseKind(exp) === "receive" ? false : isExpenseUnavoidable(exp);
+    }
     els.submitExpenseBtn.textContent = "Save changes";
     els.cancelEditBtn.hidden = false;
     els.formModeHint.textContent = `Editing "${exp.item}"`;
@@ -3095,6 +3188,10 @@
     const dateStr = els.dateInput.value;
     const category = normalizeCategory(els.categorySelect.value);
     const person = state.selectedKind === "own" ? "" : els.personInput.value.trim();
+    const unavoidable =
+      state.selectedKind === "receive"
+        ? false
+        : Boolean(els.unavoidableInput && els.unavoidableInput.checked);
 
     if (!item) {
       showFormError("Enter an item name.");
@@ -3132,6 +3229,7 @@
           method: state.selectedMethod,
           kind: nextKind,
           person,
+          unavoidable,
           settled: nextKind === "own" ? false : prev.kind === nextKind ? Boolean(prev.settled) : false,
         };
         saveExpenses();
@@ -3149,6 +3247,7 @@
         method: state.selectedMethod,
         kind: state.selectedKind,
         person,
+        unavoidable,
         settled: false,
         createdAt: Date.now(),
       };
@@ -3163,6 +3262,7 @@
       els.priceInput.value = "";
       els.categorySelect.value = "other";
       els.personInput.value = "";
+      if (els.unavoidableInput) els.unavoidableInput.checked = false;
       updatePriceInrPreview();
       showFormError("");
       els.itemInput.focus();
@@ -3174,6 +3274,89 @@
     }
 
     renderAll();
+  }
+
+  function formatExpenseShareText(exp) {
+    const kind = getExpenseKind(exp);
+    const settled = isExpenseSettled(exp);
+    const person = getExpensePerson(exp);
+    const methodLabel = exp.method === "card" ? "Card" : "Cash";
+    const categoryLabel = getCategoryLabel(getExpenseCategory(exp));
+    const eur = formatEur(exp.priceCents);
+    const inr = formatInrForDate(exp.priceCents, exp.date, true);
+
+    let statusText =
+      kind === "receive"
+        ? settled
+          ? "To receive (Settled)"
+          : "To receive (Pending)"
+        : settled
+          ? "To give (Settled)"
+          : "To give (Pending)";
+    if (person) {
+      statusText += ` · ${person}`;
+    }
+
+    const lines = [
+      `Expense: ${exp.item}`,
+      `Amount: ${eur} (${inr})`,
+      `Date: ${formatFullDate(exp.date)}`,
+      `Category: ${categoryLabel}`,
+      `Paid via: ${methodLabel}`,
+      `Status: ${statusText}`,
+    ];
+    if (isExpenseUnavoidable(exp)) {
+      lines.push("Type: Unavoidable expense");
+    }
+    return lines.join("\n");
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // Fallback below
+      }
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async function shareExpenseDetails(id) {
+    const exp = state.expenses.find((e) => e.id === id);
+    if (!exp) return;
+
+    const text = formatExpenseShareText(exp);
+    const title = `${exp.item} (${formatEur(exp.priceCents)})`;
+
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title, text });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+
+    const copied = await copyTextToClipboard(text);
+    showToast(
+      copied ? "Expense details copied to clipboard." : "Could not share expense details.",
+      false
+    );
   }
 
   function toggleSettleExpense(id) {
@@ -3274,7 +3457,7 @@
 
     const sorted = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date));
     const lines = [
-      "Date,Item,Category,Payment Method,Settlement,Person,Price (EUR),FX Rate (EUR/INR),Approx (INR)",
+      "Date,Item,Category,Payment Method,Settlement,Person,Unavoidable,Price (EUR),FX Rate (EUR/INR),Approx (INR)",
     ];
     for (const exp of sorted) {
       const eur = (exp.priceCents / 100).toFixed(2);
@@ -3300,6 +3483,7 @@
           escapeCsvCell(exp.method === "card" ? "Card" : "Cash"),
           escapeCsvCell(settlementLabel),
           escapeCsvCell(getExpensePerson(exp)),
+          escapeCsvCell(isExpenseUnavoidable(exp) ? "Yes" : "No"),
           escapeCsvCell(eur),
           escapeCsvCell(rateInfo.rate.toFixed(2)),
           escapeCsvCell(inr),
@@ -3619,6 +3803,7 @@
 
     els.filterReceiveBtn.addEventListener("click", () => toggleKindQuickFilter("receive"));
     els.filterGiveBtn.addEventListener("click", () => toggleKindQuickFilter("give"));
+    els.filterUnavoidableBtn.addEventListener("click", () => toggleKindQuickFilter("unavoidable"));
 
     els.expenseForm.addEventListener("submit", handleFormSubmit);
     els.cancelEditBtn.addEventListener("click", resetForm);

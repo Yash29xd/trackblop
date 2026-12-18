@@ -240,9 +240,14 @@
             </div>
           </div>
 
-          <div class="field field-submit">
-            <button type="submit" id="submitExpenseBtn" class="btn btn-primary">Log expense</button>
-            <button type="button" id="cancelEditBtn" class="btn btn-secondary" hidden>Cancel</button>
+          <div class="field field-unavoidable">
+            <label class="checkbox-pill" for="unavoidableInput" title="Exclude from weekly/monthly spending and budgets, and track separately">
+              <input type="checkbox" id="unavoidableInput" name="unavoidable">
+              <span class="checkbox-pill-text">
+                <span class="checkbox-pill-title">Unavoidable expense</span>
+                <span class="checkbox-pill-sub">Not counted in expenditure · shown separately</span>
+              </span>
+            </label>
           </div>
 
           <div class="field field-person" id="personField" hidden>
@@ -258,6 +263,11 @@
               autocomplete="off"
             >
             <datalist id="personSuggestions"></datalist>
+          </div>
+
+          <div class="field field-submit">
+            <button type="submit" id="submitExpenseBtn" class="btn btn-primary">Log expense</button>
+            <button type="button" id="cancelEditBtn" class="btn btn-secondary" hidden>Cancel</button>
           </div>
         </form>
         <p id="kindHint" class="kind-hint" hidden></p>
@@ -411,6 +421,21 @@
           </div>
         </article>
 
+        <article class="card pending-card pending-unavoidable" id="unavoidableCard">
+          <div class="pending-top">
+            <div>
+              <span class="stat-label">Unavoidable</span>
+              <span class="stat-period" id="unavoidablePeriodLabel">Excluded from spending</span>
+            </div>
+            <button type="button" id="filterUnavoidableBtn" class="btn btn-secondary btn-xs">View</button>
+          </div>
+          <div class="pending-figures">
+            <span class="pending-value mono" id="unavoidableValue">€0.00</span>
+            <span class="pending-inr mono" id="unavoidableInr">≈ ₹0</span>
+            <span class="pending-count mono" id="unavoidableCount">0 items</span>
+          </div>
+        </article>
+
         <article class="card person-balances-card" id="personBalancesCard" hidden>
           <div class="person-balances-head">
             <span class="stat-label">Net balances by person</span>
@@ -521,6 +546,7 @@
               <option value="receive">To receive</option>
               <option value="give">To give</option>
               <option value="own">Mine only</option>
+              <option value="unavoidable">Unavoidable only</option>
             </select>
 
             <label class="sr-only" for="scopeSelect">Period filter</label>
@@ -747,6 +773,16 @@
           >
         </div>
 
+        <div class="field">
+          <label class="checkbox-pill checkbox-pill-sm" for="shortcutUnavoidableInput">
+            <input type="checkbox" id="shortcutUnavoidableInput">
+            <span class="checkbox-pill-text">
+              <span class="checkbox-pill-title">Unavoidable expense</span>
+              <span class="checkbox-pill-sub">Exclude from spending &amp; budgets</span>
+            </span>
+          </label>
+        </div>
+
         <p id="shortcutFormError" class="form-error" role="alert" hidden></p>
 
         <div class="shortcut-modal-actions">
@@ -830,6 +866,15 @@
               <option value="0">Sunday</option>
             </select>
           </div>
+        </div>
+        <div class="field recurring-unavoidable-field">
+          <label class="checkbox-pill checkbox-pill-sm" for="recurringUnavoidableInput">
+            <input type="checkbox" id="recurringUnavoidableInput">
+            <span class="checkbox-pill-text">
+              <span class="checkbox-pill-title">Unavoidable expense</span>
+              <span class="checkbox-pill-sub">Exclude from spending &amp; budgets</span>
+            </span>
+          </label>
         </div>
         <p id="recurringFormError" class="form-error" role="alert" hidden></p>
         <div class="recurring-form-actions">
