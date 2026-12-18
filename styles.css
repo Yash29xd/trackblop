@@ -134,6 +134,12 @@ select {
   gap: 12px;
 }
 
+.brand-mark {
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
 .brand-mark .mark-bg {
   fill: var(--text-primary);
 }
@@ -676,7 +682,8 @@ select {
 }
 
 .checkbox-pill {
-  display: inline-flex;
+  display: flex;
+  width: 100%;
   align-items: center;
   gap: 10px;
   min-height: 38px;
@@ -795,6 +802,8 @@ select {
 .input {
   height: 38px;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 0 12px;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
@@ -802,6 +811,16 @@ select {
   color: var(--text-primary);
   font-size: 14px;
   transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.2;
 }
 
 .input::placeholder {
@@ -2222,6 +2241,21 @@ select {
   .field-price,
   .field-date {
     grid-column: span 1;
+    min-width: 0;
+  }
+
+  .field-price .field-label-row,
+  .field-date .field-label {
+    min-height: 18px;
+  }
+
+  .checkbox-pill {
+    padding: 8px 12px;
+  }
+
+  .checkbox-pill input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
   }
 
   .field-label-row {
@@ -2409,6 +2443,21 @@ select {
   .field-price,
   .field-date {
     grid-column: span 1;
+    min-width: 0;
+  }
+
+  .field-price .field-label-row,
+  .field-date .field-label {
+    min-height: 18px;
+  }
+
+  .checkbox-pill {
+    padding: 8px 12px;
+  }
+
+  .checkbox-pill input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
   }
 
   .field-label-row {

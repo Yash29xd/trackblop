@@ -1,11 +1,12 @@
-const CACHE_NAME = "trackblop-shell-v4";
+const CACHE_NAME = "trackblop-shell-v5";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./styles.css",
-  "./app.js",
+  "./styles.css?v=20261219",
+  "./app.js?v=20261219",
   "./manifest.webmanifest",
-  "./icon.svg",
+  "./apple-touch-icon.png",
+  "./favicon-32.png",
   "./icon-192.png",
   "./icon-512.png"
 ];
@@ -38,7 +39,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: "no-cache" })
       .then((networkRes) => {
         if (networkRes && networkRes.ok) {
           const clone = networkRes.clone();
