@@ -80,11 +80,15 @@
     fxFailedDates: new Set(),
     undoSnapshot: null,
     toastTimer: null,
+    toastPaused: false,
+    toastCanUndo: false,
+    lastFocusedBeforeModal: null,
     fileHandle: null,
     gistSyncTimer: null,
   };
 
   const els = {
+    appShell: document.getElementById("appShell"),
     todayLabel: document.getElementById("todayLabel"),
     fxPill: document.getElementById("fxPill"),
     fxRateInput: document.getElementById("fxRateInput"),
@@ -101,6 +105,7 @@
     backupBtn: document.getElementById("backupBtn"),
     backupDropdown: document.getElementById("backupDropdown"),
     exportJsonBtn: document.getElementById("exportJsonBtn"),
+    importJsonBtn: document.getElementById("importJsonBtn"),
     importJsonInput: document.getElementById("importJsonInput"),
     loadSampleBtn: document.getElementById("loadSampleBtn"),
     clearAllBtn: document.getElementById("clearAllBtn"),
@@ -279,9 +284,16 @@
     disconnectGistBtn: document.getElementById("disconnectGistBtn"),
     gistSyncNote: document.getElementById("gistSyncNote"),
 
+    confirmModal: document.getElementById("confirmModal"),
+    confirmModalCopy: document.getElementById("confirmModalCopy"),
+    closeConfirmModalBtn: document.getElementById("closeConfirmModalBtn"),
+    cancelConfirmBtn: document.getElementById("cancelConfirmBtn"),
+    acceptConfirmBtn: document.getElementById("acceptConfirmBtn"),
+
     toast: document.getElementById("toast"),
     toastMessage: document.getElementById("toastMessage"),
     toastUndoBtn: document.getElementById("toastUndoBtn"),
+    toastCloseBtn: document.getElementById("toastCloseBtn"),
   };
 
   /* -------------------- Date Helpers (Local Timezone) -------------------- */
@@ -1134,7 +1146,7 @@
   function scheduleGistPush() {
     if (!state.settings.gistToken || !state.settings.gistId) return;
     clearTimeout(state.gistSyncTimer);
-    setStorageIndicator("syncing", "Syncing...");
+    setStorageIndicator("syncing", "Syncing…");
     state.gistSyncTimer = setTimeout(() => {
       syncGistPush(true);
     }, 900);
@@ -1154,7 +1166,7 @@
     state.settings.gistId = gistId;
     saveSettings();
 
-    setStorageIndicator("syncing", "Connecting...");
+    setStorageIndicator("syncing", "Connecting…");
 
     if (gistId) {
       const ok = await syncGistPull(false, true);
@@ -1200,7 +1212,7 @@
 
   async function syncGistPull(silent = false, mergeWithLocal = false) {
     if (!state.settings.gistToken || !state.settings.gistId) return false;
-    setStorageIndicator("syncing", "Syncing...");
+    setStorageIndicator("syncing", "Syncing…");
     try {
       const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(state.settings.gistId)}`, {
         headers: {
@@ -1269,7 +1281,7 @@
 
   async function syncGistPush(silent = false) {
     if (!state.settings.gistToken || !state.settings.gistId) return;
-    setStorageIndicator("syncing", "Syncing...");
+    setStorageIndicator("syncing", "Syncing…");
     try {
       const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(state.settings.gistId)}`, {
         method: "PATCH",
@@ -1376,14 +1388,108 @@
     }
   }
 
-  /* -------------------- Theme -------------------- */
+  /* -------------------- Theme & Accessibility Helpers -------------------- */
+
+  function prefersReducedMotion() {
+    return Boolean(
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+  }
+
+  function suppressThemeTransitions() {
+    const style = document.createElement("style");
+    style.textContent = "*,*::before,*::after{transition:none !important}";
+    document.head.appendChild(style);
+    void document.body.offsetHeight;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => style.remove());
+    });
+  }
 
   function applyTheme() {
     document.documentElement.setAttribute("data-theme", state.settings.theme);
+    if (els.themeToggleBtn) {
+      els.themeToggleBtn.setAttribute(
+        "aria-pressed",
+        state.settings.theme === "dark" ? "true" : "false"
+      );
+    }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute("content", state.settings.theme === "dark" ? "#151412" : "#f7f4ee");
     }
+  }
+
+  function getOpenModal() {
+    const modals = [els.recurringModal, els.shortcutModal, els.storageModal, els.confirmModal];
+    return modals.find((m) => m && !m.hidden) || null;
+  }
+
+  function openModal(modalEl, initialFocusEl) {
+    if (!modalEl) return;
+    if (!getOpenModal()) {
+      state.lastFocusedBeforeModal =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+    if (els.appShell) els.appShell.inert = true;
+    modalEl.hidden = false;
+    if (initialFocusEl) {
+      initialFocusEl.focus();
+    }
+  }
+
+  function closeModal(modalEl) {
+    if (!modalEl || modalEl.hidden) return;
+    modalEl.hidden = true;
+    if (!getOpenModal()) {
+      if (els.appShell) els.appShell.inert = false;
+      if (state.lastFocusedBeforeModal && state.lastFocusedBeforeModal.isConnected) {
+        state.lastFocusedBeforeModal.focus();
+      }
+      state.lastFocusedBeforeModal = null;
+    }
+  }
+
+  function trapFocusInModal(e, modalEl) {
+    if (e.key !== "Tab" || !modalEl) return;
+    const focusables = Array.from(
+      modalEl.querySelectorAll(
+        'button:not([disabled]):not([hidden]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter((el) => el.offsetParent !== null);
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  function wireRovingGroup(buttons, onActivate) {
+    buttons.forEach((btn, idx) => {
+      btn.addEventListener("keydown", (e) => {
+        let nextIdx = -1;
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+          nextIdx = (idx + 1) % buttons.length;
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+          nextIdx = (idx - 1 + buttons.length) % buttons.length;
+        } else if (e.key === "Home") {
+          nextIdx = 0;
+        } else if (e.key === "End") {
+          nextIdx = buttons.length - 1;
+        }
+        if (nextIdx !== -1) {
+          e.preventDefault();
+          const target = buttons[nextIdx];
+          target.focus();
+          onActivate(target);
+        }
+      });
+    });
   }
 
   /* -------------------- Period Queries -------------------- */
@@ -1767,7 +1873,10 @@
         if (state.filters.person) {
           state.filters.kind = "pending";
           els.kindFilterSelect.value = "pending";
-          document.getElementById("ledgerHeading").scrollIntoView({ behavior: "smooth", block: "start" });
+          document.getElementById("ledgerHeading").scrollIntoView({
+            behavior: prefersReducedMotion() ? "auto" : "smooth",
+            block: "start",
+          });
         }
         renderLedger();
       });
@@ -1959,9 +2068,11 @@
       const isSelectedDay = state.filters.day === bar.key;
       group.setAttribute("class", `chart-bar-group${isSelectedDay ? " is-selected" : ""}`);
       group.setAttribute("tabindex", "0");
+      group.setAttribute("role", "button");
+      group.setAttribute("aria-pressed", isSelectedDay ? "true" : "false");
       group.setAttribute(
         "aria-label",
-        `${bar.fullLabel}: ${formatEur(bar.total)} (${formatInrAmount(bar.totalInr, false)}, ${bar.count} items). Click to filter ledger.`
+        `${bar.fullLabel}: ${formatEur(bar.total)} (${formatInrAmount(bar.totalInr, false)}, ${bar.count} items). Select to filter ledger.`
       );
 
       const bg = document.createElementNS(ns, "rect");
@@ -2025,9 +2136,7 @@
       }
 
       const showTip = () => showChartTooltip(bar, slotX + slotW / 2, width);
-      group.addEventListener("mouseenter", showTip);
-      group.addEventListener("focus", showTip);
-      group.addEventListener("click", (e) => {
+      const toggleBarFilter = (e) => {
         e.stopPropagation();
         showTip();
         state.filters.day = state.filters.day === bar.key ? "" : bar.key;
@@ -2037,6 +2146,15 @@
         }
         renderSvgChart(bars, isWeekly);
         renderLedger();
+      };
+      group.addEventListener("mouseenter", showTip);
+      group.addEventListener("focus", showTip);
+      group.addEventListener("click", toggleBarFilter);
+      group.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          toggleBarFilter(e);
+        }
       });
       group.addEventListener("mouseleave", hideChartTooltip);
       group.addEventListener("blur", hideChartTooltip);
@@ -2425,7 +2543,7 @@
       editBtn.title = "Edit expense";
       editBtn.setAttribute("aria-label", `Edit ${exp.item}`);
       editBtn.innerHTML =
-        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
       editBtn.addEventListener("click", () => startEditExpense(exp.id));
 
       const deleteBtn = document.createElement("button");
@@ -2434,7 +2552,7 @@
       deleteBtn.title = "Delete expense";
       deleteBtn.setAttribute("aria-label", `Delete ${exp.item}`);
       deleteBtn.innerHTML =
-        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>';
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>';
       deleteBtn.addEventListener("click", () => deleteExpense(exp.id));
 
       actionsWrap.append(editBtn, deleteBtn);
@@ -2594,6 +2712,7 @@
       const active = btn.dataset.shortcutMethod === state.shortcutModalMethod;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-checked", active ? "true" : "false");
+      btn.setAttribute("tabindex", active ? "0" : "-1");
     }
   }
 
@@ -2603,6 +2722,7 @@
       const active = btn.dataset.shortcutKind === state.shortcutModalKind;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-checked", active ? "true" : "false");
+      btn.setAttribute("tabindex", active ? "0" : "-1");
     }
     els.shortcutPersonField.hidden = state.shortcutModalKind === "own";
     if (els.shortcutUnavoidableInput) {
@@ -2614,13 +2734,21 @@
     }
   }
 
-  function showShortcutFormError(msg) {
+  function showShortcutFormError(msg, invalidEl = null) {
+    for (const el of [els.shortcutItemInput, els.shortcutPriceInput]) {
+      el.removeAttribute("aria-invalid");
+      el.removeAttribute("aria-describedby");
+    }
     if (!msg) {
       els.shortcutFormError.hidden = true;
       els.shortcutFormError.textContent = "";
     } else {
       els.shortcutFormError.hidden = false;
       els.shortcutFormError.textContent = msg;
+      if (invalidEl) {
+        invalidEl.setAttribute("aria-invalid", "true");
+        invalidEl.setAttribute("aria-describedby", "shortcutFormError");
+      }
     }
   }
 
@@ -2654,12 +2782,11 @@
       els.deleteShortcutBtn.hidden = true;
       els.saveShortcutBtn.textContent = "Save shortcut";
     }
-    els.shortcutModal.hidden = false;
-    els.shortcutItemInput.focus();
+    openModal(els.shortcutModal, els.shortcutItemInput);
   }
 
   function closeShortcutModal() {
-    els.shortcutModal.hidden = true;
+    closeModal(els.shortcutModal);
     showShortcutFormError("");
   }
 
@@ -2673,7 +2800,7 @@
       state.shortcutModalKind === "receive" ? false : Boolean(els.shortcutUnavoidableInput.checked);
 
     if (!item) {
-      showShortcutFormError("Enter an item name.");
+      showShortcutFormError("Enter an item name.", els.shortcutItemInput);
       els.shortcutItemInput.focus();
       return;
     }
@@ -2681,7 +2808,7 @@
     const priceNum = Number(priceRaw);
     const priceCents = Math.round(priceNum * 100);
     if (!priceRaw || !Number.isFinite(priceNum) || priceCents <= 0) {
-      showShortcutFormError("Enter a valid EUR price greater than zero.");
+      showShortcutFormError("Enter a valid EUR price greater than zero.", els.shortcutPriceInput);
       els.shortcutPriceInput.focus();
       return;
     }
@@ -2758,13 +2885,21 @@
     els.recurringDayWeekField.hidden = !isWeekly;
   }
 
-  function showRecurringFormError(msg) {
+  function showRecurringFormError(msg, invalidEl = null) {
+    for (const el of [els.recurringItemInput, els.recurringPriceInput]) {
+      el.removeAttribute("aria-invalid");
+      el.removeAttribute("aria-describedby");
+    }
     if (!msg) {
       els.recurringFormError.hidden = true;
       els.recurringFormError.textContent = "";
     } else {
       els.recurringFormError.hidden = false;
       els.recurringFormError.textContent = msg;
+      if (invalidEl) {
+        invalidEl.setAttribute("aria-invalid", "true");
+        invalidEl.setAttribute("aria-describedby", "recurringFormError");
+      }
     }
   }
 
@@ -2787,12 +2922,11 @@
   function openRecurringModal() {
     resetRecurringForm();
     renderRecurringList();
-    els.recurringModal.hidden = false;
-    els.recurringItemInput.focus();
+    openModal(els.recurringModal, els.recurringItemInput);
   }
 
   function closeRecurringModal() {
-    els.recurringModal.hidden = true;
+    closeModal(els.recurringModal);
     showRecurringFormError("");
   }
 
@@ -2903,14 +3037,14 @@
     const unavoidable = Boolean(els.recurringUnavoidableInput && els.recurringUnavoidableInput.checked);
 
     if (!item) {
-      showRecurringFormError("Enter an item name.");
+      showRecurringFormError("Enter an item name.", els.recurringItemInput);
       els.recurringItemInput.focus();
       return;
     }
     const priceNum = Number(priceRaw);
     const priceCents = Math.round(priceNum * 100);
     if (!priceRaw || !Number.isFinite(priceNum) || priceCents <= 0) {
-      showRecurringFormError("Enter a valid EUR price greater than zero.");
+      showRecurringFormError("Enter a valid EUR price greater than zero.", els.recurringPriceInput);
       els.recurringPriceInput.focus();
       return;
     }
@@ -3092,6 +3226,7 @@
       const active = btn.dataset.method === state.selectedMethod;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-checked", active ? "true" : "false");
+      btn.setAttribute("tabindex", active ? "0" : "-1");
     }
   }
 
@@ -3101,6 +3236,7 @@
       const active = btn.dataset.kind === state.selectedKind;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-checked", active ? "true" : "false");
+      btn.setAttribute("tabindex", active ? "0" : "-1");
     }
     els.personField.hidden = state.selectedKind === "own";
     if (els.unavoidableInput) {
@@ -3124,13 +3260,21 @@
     }
   }
 
-  function showFormError(msg) {
+  function showFormError(msg, invalidEl = null) {
+    for (const el of [els.itemInput, els.priceInput, els.dateInput]) {
+      el.removeAttribute("aria-invalid");
+      el.removeAttribute("aria-describedby");
+    }
     if (!msg) {
       els.formError.hidden = true;
       els.formError.textContent = "";
     } else {
       els.formError.hidden = false;
       els.formError.textContent = msg;
+      if (invalidEl) {
+        invalidEl.setAttribute("aria-invalid", "true");
+        invalidEl.setAttribute("aria-describedby", "formError");
+      }
     }
   }
 
@@ -3194,7 +3338,7 @@
         : Boolean(els.unavoidableInput && els.unavoidableInput.checked);
 
     if (!item) {
-      showFormError("Enter an item name.");
+      showFormError("Enter an item name.", els.itemInput);
       els.itemInput.focus();
       return;
     }
@@ -3202,13 +3346,13 @@
     const priceNum = Number(priceRaw);
     const priceCents = Math.round(priceNum * 100);
     if (!priceRaw || !Number.isFinite(priceNum) || priceCents <= 0) {
-      showFormError("Enter a valid EUR price greater than zero.");
+      showFormError("Enter a valid EUR price greater than zero.", els.priceInput);
       els.priceInput.focus();
       return;
     }
 
     if (!parseLocalDate(dateStr)) {
-      showFormError("Select a valid date.");
+      showFormError("Select a valid date.", els.dateInput);
       els.dateInput.focus();
       return;
     }
@@ -3404,16 +3548,30 @@
 
   /* -------------------- Toast -------------------- */
 
+  function scheduleToastHide() {
+    clearTimeout(state.toastTimer);
+    if (state.toastCanUndo || state.toastPaused || els.toast.hidden) return;
+    state.toastTimer = setTimeout(() => {
+      dismissToast();
+    }, 5000);
+  }
+
+  function dismissToast() {
+    clearTimeout(state.toastTimer);
+    els.toast.hidden = true;
+    state.toastPaused = false;
+    state.toastCanUndo = false;
+    state.undoSnapshot = null;
+  }
+
   function showToast(message, canUndo) {
     clearTimeout(state.toastTimer);
+    state.toastCanUndo = Boolean(canUndo);
+    state.toastPaused = false;
     els.toastMessage.textContent = message;
     els.toastUndoBtn.hidden = !canUndo;
     els.toast.hidden = false;
-
-    state.toastTimer = setTimeout(() => {
-      els.toast.hidden = true;
-      state.undoSnapshot = null;
-    }, canUndo ? 6000 : 3200);
+    scheduleToastHide();
   }
 
   function handleUndo() {
@@ -3434,8 +3592,7 @@
       saveExpenses();
       renderAll();
     }
-    els.toast.hidden = true;
-    clearTimeout(state.toastTimer);
+    dismissToast();
   }
 
   /* -------------------- Export / Import / Sample -------------------- */
@@ -3626,6 +3783,14 @@
       showToast("Ledger is already empty.", false);
       return;
     }
+    const count = state.expenses.length;
+    els.confirmModalCopy.textContent = `This removes all ${count} ${count === 1 ? "expense" : "expenses"} from this browser. You can undo right after.`;
+    openModal(els.confirmModal, els.cancelConfirmBtn);
+  }
+
+  function executeClearAllExpenses() {
+    closeModal(els.confirmModal);
+    if (state.expenses.length === 0) return;
     state.undoSnapshot = {
       type: "expenses",
       expenses: [...state.expenses],
@@ -3637,25 +3802,29 @@
     showToast("All expenses cleared.", true);
   }
 
-  function closeDropdown() {
+  function closeDropdown(returnFocus = false) {
+    if (els.backupDropdown.hidden) return;
     els.backupDropdown.hidden = true;
     els.backupBtn.setAttribute("aria-expanded", "false");
+    if (returnFocus) {
+      els.backupBtn.focus();
+    }
   }
 
   function openStorageModal() {
     updateStorageUI();
-    els.storageModal.hidden = false;
-    els.closeStorageModalBtn.focus();
+    openModal(els.storageModal, els.closeStorageModalBtn);
   }
 
   function closeStorageModal() {
-    els.storageModal.hidden = true;
+    closeModal(els.storageModal);
   }
 
   /* -------------------- Event Wiring -------------------- */
 
   function bindEvents() {
     els.themeToggleBtn.addEventListener("click", () => {
+      suppressThemeTransitions();
       state.settings.theme = state.settings.theme === "dark" ? "light" : "dark";
       applyTheme();
       saveSettings();
@@ -3677,8 +3846,12 @@
     });
 
     els.refreshFxBtn.addEventListener("click", () => fetchLiveFxRate(true));
-    els.priceInput.addEventListener("input", updatePriceInrPreview);
+    els.priceInput.addEventListener("input", () => {
+      els.priceInput.removeAttribute("aria-invalid");
+      updatePriceInrPreview();
+    });
     els.itemInput.addEventListener("input", () => {
+      els.itemInput.removeAttribute("aria-invalid");
       if (!state.categoryTouched) {
         els.categorySelect.value = guessCategory(els.itemInput.value);
       }
@@ -3687,11 +3860,16 @@
       state.categoryTouched = true;
     });
     els.dateInput.addEventListener("change", () => {
+      els.dateInput.removeAttribute("aria-invalid");
       updatePriceInrPreview();
       if (els.dateInput.value && parseLocalDate(els.dateInput.value)) {
         syncMissingFxRates([els.dateInput.value], false, false);
       }
     });
+    els.shortcutItemInput.addEventListener("input", () => els.shortcutItemInput.removeAttribute("aria-invalid"));
+    els.shortcutPriceInput.addEventListener("input", () => els.shortcutPriceInput.removeAttribute("aria-invalid"));
+    els.recurringItemInput.addEventListener("input", () => els.recurringItemInput.removeAttribute("aria-invalid"));
+    els.recurringPriceInput.addEventListener("input", () => els.recurringPriceInput.removeAttribute("aria-invalid"));
 
     function wireBudgetEditor({ btnEl, formEl, inputEl, clearBtnEl, settingKey }) {
       btnEl.addEventListener("click", () => {
@@ -3777,17 +3955,25 @@
     for (const btn of els.shortcutMethodButtons) {
       btn.addEventListener("click", () => setShortcutModalMethod(btn.dataset.shortcutMethod));
     }
+    wireRovingGroup(els.shortcutMethodButtons, (btn) =>
+      setShortcutModalMethod(btn.dataset.shortcutMethod)
+    );
     for (const btn of els.shortcutKindButtons) {
       btn.addEventListener("click", () => setShortcutModalKind(btn.dataset.shortcutKind));
     }
+    wireRovingGroup(els.shortcutKindButtons, (btn) =>
+      setShortcutModalKind(btn.dataset.shortcutKind)
+    );
 
     for (const btn of els.methodButtons) {
       btn.addEventListener("click", () => setPaymentMethod(btn.dataset.method));
     }
+    wireRovingGroup(els.methodButtons, (btn) => setPaymentMethod(btn.dataset.method));
 
     for (const btn of els.kindButtons) {
       btn.addEventListener("click", () => setExpenseKind(btn.dataset.kind));
     }
+    wireRovingGroup(els.kindButtons, (btn) => setExpenseKind(btn.dataset.kind));
 
     function toggleKindQuickFilter(kind) {
       state.filters.kind = state.filters.kind === kind ? "all" : kind;
@@ -3795,7 +3981,10 @@
       if (state.filters.kind !== "all") {
         state.filters.scope = "all";
         els.scopeSelect.value = "all";
-        document.getElementById("ledgerHeading").scrollIntoView({ behavior: "smooth", block: "start" });
+        document.getElementById("ledgerHeading").scrollIntoView({
+          behavior: prefersReducedMotion() ? "auto" : "smooth",
+          block: "start",
+        });
       }
       renderPendingSummaries();
       renderLedger();
@@ -3835,34 +4024,42 @@
       renderAll();
     });
 
+    function setActiveViewTab(view) {
+      if (view !== "weekly" && view !== "monthly") return;
+      state.activeView = view;
+      for (const t of els.viewTabs) {
+        const active = t.dataset.view === view;
+        t.classList.toggle("is-active", active);
+        t.setAttribute("aria-selected", active ? "true" : "false");
+        t.setAttribute("tabindex", active ? "0" : "-1");
+      }
+      renderSummaries();
+      renderAnalytics();
+    }
+
     for (const tab of els.viewTabs) {
-      tab.addEventListener("click", () => {
-        const view = tab.dataset.view;
-        if (view !== "weekly" && view !== "monthly") return;
-        state.activeView = view;
-        for (const t of els.viewTabs) {
-          const active = t.dataset.view === view;
-          t.classList.toggle("is-active", active);
-          t.setAttribute("aria-selected", active ? "true" : "false");
-        }
-        renderSummaries();
-        renderAnalytics();
-      });
+      tab.setAttribute("tabindex", tab.dataset.view === state.activeView ? "0" : "-1");
+      tab.addEventListener("click", () => setActiveViewTab(tab.dataset.view));
+    }
+    wireRovingGroup(els.viewTabs, (tab) => setActiveViewTab(tab.dataset.view));
+
+    function setBreakdownModeTab(mode) {
+      if (mode !== "time" && mode !== "category") return;
+      state.breakdownMode = mode;
+      for (const t of els.breakdownTabs) {
+        const active = t.dataset.breakdownMode === mode;
+        t.classList.toggle("is-active", active);
+        t.setAttribute("aria-selected", active ? "true" : "false");
+        t.setAttribute("tabindex", active ? "0" : "-1");
+      }
+      renderAnalytics();
     }
 
     for (const tab of els.breakdownTabs) {
-      tab.addEventListener("click", () => {
-        const mode = tab.dataset.breakdownMode;
-        if (mode !== "time" && mode !== "category") return;
-        state.breakdownMode = mode;
-        for (const t of els.breakdownTabs) {
-          const active = t.dataset.breakdownMode === mode;
-          t.classList.toggle("is-active", active);
-          t.setAttribute("aria-selected", active ? "true" : "false");
-        }
-        renderAnalytics();
-      });
+      tab.setAttribute("tabindex", tab.dataset.breakdownMode === state.breakdownMode ? "0" : "-1");
+      tab.addEventListener("click", () => setBreakdownModeTab(tab.dataset.breakdownMode));
     }
+    wireRovingGroup(els.breakdownTabs, (tab) => setBreakdownModeTab(tab.dataset.breakdownMode));
 
     els.dayFilterPill.addEventListener("click", () => {
       state.filters.day = "";
@@ -3911,18 +4108,75 @@
       renderLedger();
     });
 
-    els.exportCsvBtn.addEventListener("click", exportCsv);
+    els.exportCsvBtn.addEventListener("click", () => {
+      closeDropdown();
+      exportCsv();
+    });
     els.exportJsonBtn.addEventListener("click", exportJson);
+    if (els.importJsonBtn) {
+      els.importJsonBtn.addEventListener("click", () => {
+        closeDropdown();
+        els.importJsonInput.click();
+      });
+    }
     els.importJsonInput.addEventListener("change", (e) => importJson(e.target.files[0]));
     els.loadSampleBtn.addEventListener("click", loadSampleData);
     els.emptySampleBtn.addEventListener("click", loadSampleData);
     els.clearAllBtn.addEventListener("click", clearAllExpenses);
 
+    function openBackupDropdown(focusIndex = 0) {
+      els.backupDropdown.hidden = false;
+      els.backupBtn.setAttribute("aria-expanded", "true");
+      const items = Array.from(els.backupDropdown.querySelectorAll('[role="menuitem"]'));
+      if (items[focusIndex]) items[focusIndex].focus();
+    }
+
     els.backupBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       const willOpen = els.backupDropdown.hidden;
-      els.backupDropdown.hidden = !willOpen;
-      els.backupBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      if (willOpen) {
+        openBackupDropdown(0);
+      } else {
+        closeDropdown(false);
+      }
+    });
+
+    els.backupBtn.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        openBackupDropdown(0);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const items = els.backupDropdown.querySelectorAll('[role="menuitem"]');
+        openBackupDropdown(Math.max(0, items.length - 1));
+      }
+    });
+
+    els.backupDropdown.addEventListener("keydown", (e) => {
+      const items = Array.from(els.backupDropdown.querySelectorAll('[role="menuitem"]'));
+      const curIdx = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        items[(curIdx + 1) % items.length]?.focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        items[(curIdx - 1 + items.length) % items.length]?.focus();
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        items[0]?.focus();
+      } else if (e.key === "End") {
+        e.preventDefault();
+        items[items.length - 1]?.focus();
+      } else if (e.key === "Tab") {
+        closeDropdown(false);
+      }
+    });
+
+    els.closeConfirmModalBtn.addEventListener("click", () => closeModal(els.confirmModal));
+    els.cancelConfirmBtn.addEventListener("click", () => closeModal(els.confirmModal));
+    els.acceptConfirmBtn.addEventListener("click", executeClearAllExpenses);
+    els.confirmModal.addEventListener("click", (e) => {
+      if (e.target === els.confirmModal) closeModal(els.confirmModal);
     });
 
     els.storageModalBtn.addEventListener("click", openStorageModal);
@@ -3960,16 +4214,47 @@
     }
 
     document.addEventListener("keydown", (e) => {
+      const openModalEl = getOpenModal();
+      if (openModalEl) {
+        if (e.key === "Tab") {
+          trapFocusInModal(e, openModalEl);
+          return;
+        }
+        if (e.key === "Escape") {
+          if (openModalEl === els.confirmModal) closeModal(els.confirmModal);
+          else if (openModalEl === els.recurringModal) closeRecurringModal();
+          else if (openModalEl === els.shortcutModal) closeShortcutModal();
+          else if (openModalEl === els.storageModal) closeStorageModal();
+          return;
+        }
+      }
       if (e.key === "Escape") {
-        if (!els.recurringModal.hidden) closeRecurringModal();
-        if (!els.shortcutModal.hidden) closeShortcutModal();
-        if (!els.storageModal.hidden) closeStorageModal();
-        if (!els.backupDropdown.hidden) closeDropdown();
-        if (state.editingId) resetForm();
+        if (!els.backupDropdown.hidden) {
+          closeDropdown(true);
+        } else if (state.editingId) {
+          resetForm();
+        }
       }
     });
 
     els.toastUndoBtn.addEventListener("click", handleUndo);
+    els.toastCloseBtn.addEventListener("click", dismissToast);
+    els.toast.addEventListener("mouseenter", () => {
+      state.toastPaused = true;
+      clearTimeout(state.toastTimer);
+    });
+    els.toast.addEventListener("mouseleave", () => {
+      state.toastPaused = false;
+      scheduleToastHide();
+    });
+    els.toast.addEventListener("focusin", () => {
+      state.toastPaused = true;
+      clearTimeout(state.toastTimer);
+    });
+    els.toast.addEventListener("focusout", () => {
+      state.toastPaused = false;
+      scheduleToastHide();
+    });
   }
 
   function registerServiceWorker() {
@@ -4001,6 +4286,8 @@
       day: "numeric",
     });
 
+    setPaymentMethod(state.selectedMethod);
+    setExpenseKind(state.selectedKind);
     bindEvents();
     renderAll();
     hydrateFromIdb();

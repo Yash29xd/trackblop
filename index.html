@@ -19,7 +19,8 @@
   <link rel="stylesheet" href="./styles.css?v=20261219">
 </head>
 <body>
-  <div class="app-shell">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="app-shell" id="appShell">
     <header class="topbar">
       <div class="brand">
         <img src="./icon-192.png?v=20261219" alt="" class="brand-mark" width="28" height="28">
@@ -43,7 +44,7 @@
             inputmode="decimal"
           >
           <button type="button" id="refreshFxBtn" class="fx-refresh-btn" title="Fetch latest ECB EUR to INR rate" aria-label="Refresh EUR to INR rate">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
               <path d="M3 3v5h5"/>
               <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
@@ -53,7 +54,7 @@
         </div>
 
         <button type="button" id="recurringModalBtn" class="btn btn-secondary btn-sm" title="Manage recurring bills and subscriptions">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M17 2l4 4-4 4"/>
             <path d="M3 11v-1a4 4 0 0 1 4-4h14"/>
             <path d="M7 22l-4-4 4-4"/>
@@ -73,34 +74,27 @@
         </button>
 
         <div class="data-menu">
-          <button type="button" id="exportCsvBtn" class="btn btn-secondary btn-sm" title="Export expenses to CSV">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="7 10 12 15 17 10"/>
-              <line x1="12" y1="15" x2="12" y2="3"/>
-            </svg>
-            <span>Export CSV</span>
-          </button>
-          <button type="button" id="backupBtn" class="btn btn-secondary btn-sm" title="Backup, restore, or manage sample data" aria-haspopup="true" aria-expanded="false">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <button type="button" id="backupBtn" class="btn btn-secondary btn-sm" title="Export CSV, backup, restore, or manage data" aria-haspopup="menu" aria-expanded="false" aria-controls="backupDropdown">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 3v12"/>
               <path d="m8 11 4 4 4-4"/>
               <path d="M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4"/>
             </svg>
-            <span>Backup</span>
+            <span>Data</span>
           </button>
-          <div id="backupDropdown" class="dropdown-panel" hidden>
-            <button type="button" id="exportJsonBtn" class="dropdown-item">Download JSON backup</button>
-            <label for="importJsonInput" class="dropdown-item dropdown-file">Restore JSON backup</label>
+          <div id="backupDropdown" class="dropdown-panel" role="menu" aria-labelledby="backupBtn" hidden>
+            <button type="button" id="exportCsvBtn" class="dropdown-item" role="menuitem">Export CSV</button>
+            <button type="button" id="exportJsonBtn" class="dropdown-item" role="menuitem">Download JSON backup</button>
+            <button type="button" id="importJsonBtn" class="dropdown-item" role="menuitem">Restore JSON backup</button>
             <input type="file" id="importJsonInput" accept="application/json,.json" hidden>
-            <div class="dropdown-divider"></div>
-            <button type="button" id="loadSampleBtn" class="dropdown-item">Load sample expenses</button>
-            <button type="button" id="clearAllBtn" class="dropdown-item dropdown-danger">Clear all expenses</button>
+            <div class="dropdown-divider" role="separator"></div>
+            <button type="button" id="loadSampleBtn" class="dropdown-item" role="menuitem">Load sample expenses</button>
+            <button type="button" id="clearAllBtn" class="dropdown-item dropdown-danger" role="menuitem">Clear all expenses</button>
           </div>
         </div>
 
-        <button type="button" id="themeToggleBtn" class="btn btn-icon" aria-label="Toggle color theme" title="Toggle theme">
-          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button type="button" id="themeToggleBtn" class="btn btn-icon theme-toggle-btn" aria-label="Toggle color theme" aria-pressed="false" title="Toggle theme">
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"/>
             <path d="M12 2v2"/>
             <path d="M12 20v2"/>
@@ -111,14 +105,14 @@
             <path d="m6.34 17.66-1.41 1.41"/>
             <path d="m19.07 4.93-1.41 1.41"/>
           </svg>
-          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
           </svg>
         </button>
       </div>
     </header>
 
-    <main class="main-content">
+    <main id="main" class="main-content" tabindex="-1">
       <!-- Quick Expense Entry -->
       <section class="card entry-card" aria-labelledby="entryHeading">
         <div class="entry-header">
@@ -148,7 +142,7 @@
               id="itemInput"
               name="item"
               class="input"
-              placeholder="Pour-over coffee, groceries, transit"
+              placeholder="Coffee, groceries, transit"
               maxlength="80"
               autocomplete="off"
               required
@@ -156,10 +150,7 @@
           </div>
 
           <div class="field field-price">
-            <div class="field-label-row">
-              <label for="priceInput" class="field-label">Price (EUR)</label>
-              <span id="priceInrPreview" class="field-inr mono">≈ ₹0</span>
-            </div>
+            <label for="priceInput" class="field-label">Price (EUR)</label>
             <div class="price-input-wrap">
               <span class="price-symbol" aria-hidden="true">€</span>
               <input
@@ -174,6 +165,7 @@
                 required
               >
             </div>
+            <span id="priceInrPreview" class="field-inr mono">≈ ₹0</span>
           </div>
 
           <div class="field field-date">
@@ -281,11 +273,11 @@
             </div>
             <div class="stepper" role="group" aria-label="Navigate weeks">
               <button type="button" id="prevWeekBtn" class="stepper-btn" title="Previous week" aria-label="Previous week">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
               </button>
-              <button type="button" id="resetWeekBtn" class="stepper-today" title="Jump to current week">Now</button>
+              <button type="button" id="resetWeekBtn" class="stepper-today" title="Jump to current week">Today</button>
               <button type="button" id="nextWeekBtn" class="stepper-btn" title="Next week" aria-label="Next week">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
               </button>
             </div>
           </div>
@@ -306,6 +298,7 @@
               <div class="budget-fill" id="weeklyBudgetFill"></div>
             </div>
             <form id="weeklyBudgetForm" class="budget-editor" hidden>
+              <label class="sr-only" for="weeklyBudgetInput">Weekly EUR limit</label>
               <input type="number" id="weeklyBudgetInput" class="input input-xs input-mono" placeholder="EUR limit" min="1" step="1" inputmode="decimal">
               <button type="submit" class="btn btn-primary btn-xs">Save</button>
               <button type="button" id="weeklyBudgetClearBtn" class="btn btn-secondary btn-xs">Clear</button>
@@ -321,11 +314,11 @@
             </div>
             <div class="stepper" role="group" aria-label="Navigate months">
               <button type="button" id="prevMonthBtn" class="stepper-btn" title="Previous month" aria-label="Previous month">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
               </button>
-              <button type="button" id="resetMonthBtn" class="stepper-today" title="Jump to current month">Now</button>
+              <button type="button" id="resetMonthBtn" class="stepper-today" title="Jump to current month">Today</button>
               <button type="button" id="nextMonthBtn" class="stepper-btn" title="Next month" aria-label="Next month">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
               </button>
             </div>
           </div>
@@ -346,6 +339,7 @@
               <div class="budget-fill" id="monthlyBudgetFill"></div>
             </div>
             <form id="monthlyBudgetForm" class="budget-editor" hidden>
+              <label class="sr-only" for="monthlyBudgetInput">Monthly EUR limit</label>
               <input type="number" id="monthlyBudgetInput" class="input input-xs input-mono" placeholder="EUR limit" min="1" step="1" inputmode="decimal">
               <button type="submit" class="btn btn-primary btn-xs">Save</button>
               <button type="button" id="monthlyBudgetClearBtn" class="btn btn-secondary btn-xs">Clear</button>
@@ -601,10 +595,10 @@
       <div class="modal-head">
         <div>
           <h2 id="storageModalTitle" class="section-title">Where your logs are saved</h2>
-          <p class="panel-sub">GitHub Pages hosts static files only, so TrackBlop saves locally by default and supports optional file or private Gist sync.</p>
+          <p class="panel-sub">TrackBlop saves everything in your browser by default, with optional local file or private GitHub Gist sync.</p>
         </div>
         <button type="button" id="closeStorageModalBtn" class="btn btn-icon" aria-label="Close storage settings">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
 
@@ -670,7 +664,7 @@
           <p class="panel-sub">Create a 1-tap template for recurring expenses.</p>
         </div>
         <button type="button" id="closeShortcutModalBtn" class="btn btn-icon" aria-label="Close shortcut editor">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
 
@@ -802,7 +796,7 @@
           <p class="panel-sub">Automatically logged on their scheduled day when you open TrackBlop.</p>
         </div>
         <button type="button" id="closeRecurringModalBtn" class="btn btn-icon" aria-label="Close recurring bills">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
 
@@ -887,10 +881,34 @@
     </div>
   </div>
 
+  <!-- Destructive Confirmation Modal -->
+  <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalCopy" hidden>
+    <div class="modal-card modal-card-sm">
+      <div class="modal-head">
+        <div>
+          <h2 id="confirmModalTitle" class="section-title">Clear all expenses?</h2>
+          <p id="confirmModalCopy" class="panel-sub"></p>
+        </div>
+        <button type="button" id="closeConfirmModalBtn" class="btn btn-icon" aria-label="Close confirmation">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="confirm-modal-actions">
+        <button type="button" id="cancelConfirmBtn" class="btn btn-secondary btn-sm">Cancel</button>
+        <button type="button" id="acceptConfirmBtn" class="btn btn-secondary btn-sm btn-danger">Clear all expenses</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Undo / feedback toast -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden>
-    <span id="toastMessage"></span>
-    <button type="button" id="toastUndoBtn" class="toast-undo" hidden>Undo</button>
+    <span id="toastMessage" class="toast-message"></span>
+    <div class="toast-actions">
+      <button type="button" id="toastUndoBtn" class="toast-undo" hidden>Undo</button>
+      <button type="button" id="toastCloseBtn" class="toast-close" aria-label="Dismiss notification">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
   </div>
 
   <script src="./app.js?v=20261219" defer></script>
